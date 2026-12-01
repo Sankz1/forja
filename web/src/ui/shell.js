@@ -22,6 +22,7 @@ import E from '../engine.js';
 import { state, store } from '../state.js';
 import { SAMPLE_DECK } from '../sample.js';
 import { restorePlan } from '../gameplan.js';
+import { setOriginal, ensureOriginal, isModified, revertToOriginal } from '../original.js';
 import { $, esc, money, addsCost, toast, ciPips, installImgFallback, installPreview } from './common.js';
 import { sidebarHtml, updateSidebar, setNavCurrent, bindSidebar, initDataStatus, NAV } from './sidebar.js';
 
@@ -83,6 +84,7 @@ export function run(opts = {}) {
   if (cmds.length === 2 && !cmds.every(i => E.cards[i][C.TB] & (E.T.partner | E.T.background))) notes.push('Dos comandantes solo valen con Partner, Friends forever, Background o similar: revisa la pareja.');
   if (state.cmdBad) { const g = E.suggestName(state.cmdBad, true); notes.push('No encuentro «' + esc(state.cmdBad) + '».' + (g >= 0 ? ' ¿Quisiste decir <button class="chip" data-cmdfix="' + g + '">' + esc(E.cards[g][C.N]) + '</button>?' : ' Escribe el nombre en inglés.')); }
   state.notes = notes;
+  const ob = $('#origbar'); if (ob) ob.hidden = !isModified(state.deckText);
   renderVerdict(opts.anim);
   refreshView();
   renderDock();
@@ -161,6 +163,7 @@ function restore() {
   const saved = store.get('deck');
   if (saved && saved.trim()) state.deckText = saved;
   else { state.deckText = SAMPLE_DECK; state.sample = true; }
+  ensureOriginal(state.deckText);   // primera vez (o datos de antes de esta función): la lista actual es la original
   const b = +store.get('bracket'); if (b >= 2 && b <= 4) state.bracket = b;
   const bu = +store.get('budget'); if (bu > 0) state.budget = bu;
   const tt = +store.get('total'); if (tt > 0) state.total = tt;
@@ -176,6 +179,7 @@ export function mountShell(root, { status = {} } = {}) {
       '<main class="main" id="main">' +
         '<header class="mhead" id="mhead"></header>' +
         '<section class="kpis" id="kpis" aria-label="Indicadores"></section>' +
+        '<div class="origbar" id="origbar" role="status" hidden><span>Esta lista tiene cambios respecto a tu original.</span><button class="btn small ghost" id="revert" type="button">Volver al original</button></div>' +
         '<div class="view" id="view"></div>' +
       '</main>' +
     '</div>' +
@@ -194,6 +198,16 @@ export function mountShell(root, { status = {} } = {}) {
 
   document.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'revert') {
+      const prev = revertToOriginal(state);
+      if (prev === null) return;
+      run();
+      toast('Mazo original restaurado', { action: { label: 'Deshacer', onClick: () => {
+        if (state.undo[state.undo.length - 1] === prev) state.undo.pop();
+        state.deckText = prev; store.set('deck', prev); run();
+      } } });
+      return;
+    }
     if (t.dataset.add) {
       const i = +t.dataset.add;
       if (!state.adds.has(i) && state.total && addsCost() + Math.max(0, E.priceOf(i)) > state.total * 100) toast('Ojo: superas el presupuesto total');
@@ -205,7 +219,7 @@ export function mountShell(root, { status = {} } = {}) {
     else if (t.id === 'copy') copyList();
   });
   document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); const ta = $('#deck'); if (ta) state.deckText = ta.value; run({ anim: true }); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); const ta = $('#deck'); if (ta) { state.deckText = ta.value; setOriginal(ta.value); } run({ anim: true }); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'z' && document.activeElement !== $('#deck') && state.undo.length) { state.deckText = state.undo.pop(); run(); }
   });
   window.addEventListener('hashchange', () => { renderView(); window.scrollTo(0, 0); });

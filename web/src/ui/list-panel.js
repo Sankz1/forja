@@ -1,5 +1,6 @@
 // Vista "Lista" (#lista): la lista pegada, comandante/partner, presupuesto y fuente de precio,
 // Analizar/Vaciar, avisos de nombres no reconocidos y, debajo, las reglas del bracket (r.checks).
+import { setOriginal } from '../original.js';
 import { registerView, run, renderVerdict, renderDock } from './shell.js';
 import { store } from '../state.js';
 import { esc, cardRow } from './common.js';
@@ -64,7 +65,7 @@ function bind(root, state, E, { signal }) {
   ta.addEventListener('input', () => {
     state.deckText = ta.value;
     if (state.sample) { state.sample = false; const n = $('#samplenote'); if (n) n.remove(); }
-    clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; store.set('deck', state.deckText); }, 400);
+    clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; store.set('deck', state.deckText); setOriginal(state.deckText); }, 400);
   }, on);
 
   // Comandante escrito a mano (portado de cmdChanged/readCmdInputs del original)
@@ -108,13 +109,13 @@ function bind(root, state, E, { signal }) {
   // Al desmontar la vista (el router aborta signal antes de sustituir el DOM): aplica lo que
   // esperaba su temporizador y lo cancela, para no perder ediciones ni disparar sobre otra vista.
   signal.addEventListener('abort', () => {
-    if (saveT) { clearTimeout(saveT); saveT = null; store.set('deck', state.deckText); }
+    if (saveT) { clearTimeout(saveT); saveT = null; store.set('deck', state.deckText); setOriginal(state.deckText); }
     if (budgetT) { clearTimeout(budgetT); budgetT = null; budgetChanged(); }
   }, { once: true });
 
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.id === 'go') { state.deckText = ta.value; run({ anim: true }); }
+    if (t.id === 'go') { state.deckText = ta.value; setOriginal(ta.value); run({ anim: true }); }
     else if (t.id === 'clear') { state.undo.push(ta.value); ta.value = ''; state.deckText = ''; ta.focus(); }
     else if (t.dataset.cmdfix) {
       const k = state.cmdInvalid[0] ? 0 : 1, el = $(k ? '#cmd2' : '#cmd');
