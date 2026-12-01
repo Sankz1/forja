@@ -6,7 +6,8 @@
     "test": "node --test test/",
     "start": "node server/index.js",
     "dev": "vite --config web/vite.config.js",
-    "build": "vite build --config web/vite.config.js"
+    "build": "vite build --config web/vite.config.js",
+    "build:pages": "vite build --config web/vite.config.js --mode pages --base ./"
   },
   "keywords": [],
   "author": "",

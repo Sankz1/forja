@@ -2,6 +2,7 @@
 // Se guarda por comandante en localStorage (clave gameplan:<slug>). state.plan es el plan automático:
 // cualquier cambio de plan de juego lo anula para que Mejoras lo recalcule.
 import { store } from './state.js';
+import { getCommander, getTheme } from './edhrec-client.js';
 
 const MAX_THEMES = 8;
 const slugOf = (E, cmds) => (cmds && cmds.length ? E.edhrecSlug(cmds) : '');
@@ -25,18 +26,12 @@ export function restorePlan(state, E, cmds) {
   else if (v && v.kind === 'theme' && typeof v.id === 'string' && v.id) state.gameplan = { kind: 'theme', id: v.id, name: String(v.name || v.id), score: null };
 }
 
-async function getJson(url) {
-  const r = await fetch(url);
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
-}
-
 async function loadScore(state, E, sel, onChange) {
   const my = ++seq, slug = state.gameplanSlug;
   let score = null, error = false;
   try {
-    const doc = await getJson('/api/edhrec-theme/' + encodeURIComponent(slug) + '/' + encodeURIComponent(sel.id));
+    const d = await getTheme(slug, sel.id);
+    const doc = d.missing ? null : d;
     if (doc) score = E.themeScore(doc); else error = true;
   } catch { error = true; }
   if (my !== seq || state.gameplanSlug !== slug) return;
@@ -50,7 +45,7 @@ export async function loadThemes(state, E, { onChange } = {}) {
   if (!slug) { state.themes = { slug: '', status: 'none', list: [] }; if (onChange) onChange(); return; }
   state.themes = { slug, status: 'loading', list: [] };
   let doc;
-  try { doc = await getJson('/api/edhrec/' + encodeURIComponent(slug) + '/' + state.bracket); } catch { doc = undefined; }
+  try { const d = await getCommander(slug, state.bracket); doc = d.missing ? null : d; } catch { doc = undefined; }
   if (!state.themes || state.themes.slug !== slug) return;
   const all = doc && Array.isArray(doc.themes) ? doc.themes.filter(t => t && t.slug).slice().sort((a, b) => b.count - a.count) : [];
   const list = all.slice(0, MAX_THEMES);

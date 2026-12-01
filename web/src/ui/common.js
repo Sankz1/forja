@@ -4,6 +4,7 @@
 import E from '../engine.js';
 import { state } from '../state.js';
 import { loadTexts } from '../data.js';
+import { mode } from '../mode.js';
 
 const C = E.col;
 export const $ = s => document.querySelector(s);
@@ -62,7 +63,15 @@ export const money = c => '$' + (c / 100).toFixed(c >= 10000 ? 0 : 2);
 export function price(i) { const p = E.priceOf(i); return p < 0 ? 'sin precio' : money(p); }
 export const addsCost = () => [...state.adds].reduce((a, i) => a + Math.max(0, E.priceOf(i)), 0);
 
-export const imgUrl = (i, size) => '/api/img?name=' + encodeURIComponent(E.cards[i][C.N]) + '&size=' + size;
+let imgMap = {};
+export const setImgMap = m => { imgMap = m || {}; };
+// Local: /api/img (caché en disco). Web: CDN de Scryfall con la ruta de img.json; sin ruta, la API por nombre.
+export function imgUrl(i, size) {
+  const name = E.cards[i][C.N];
+  if (!mode.static) return '/api/img?name=' + encodeURIComponent(name) + '&size=' + size;
+  const p = imgMap[name];
+  return p ? 'https://cards.scryfall.io/' + size + '/front/' + p : 'https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(name.split(' // ')[0]) + '&format=image&version=' + size;
+}
 
 // Imagen real de Scryfall (vía /api/img). Si falla, installImgFallback la cambia por la carta dibujada.
 // eager: carga aunque esté oculta (p. ej. el comandante dentro del menú plegado en móvil).
@@ -180,6 +189,7 @@ export function installPreview() {
 // <img loading="lazy"> encuentran la caché. No bloquea: se ignora cualquier fallo.
 const prefetched = new Set();
 export function prefetchImgs(indices, size = 'small') {
+  if (mode.static) return;   // web: el CDN sirve las imágenes directamente
   const names = [...new Set(indices.filter(i => i >= 0).map(i => E.cards[i][C.N]))].slice(0, 250);
   if (!names.length) return;
   const key = size + '|' + [...names].sort().join('|');

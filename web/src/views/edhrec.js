@@ -3,6 +3,7 @@
 // guardan en memoria por clave "<slug>~b<bracket>" para que volver a la pestaña sea instantáneo.
 import { registerView, renderView } from '../ui/shell.js';
 import { esc, cardRow, cardImg, ciBar, prefetchImgs } from '../ui/common.js';
+import { getCommander } from '../edhrec-client.js';
 
 const BR_NAME = { 1: 'Exhibition', 2: 'Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' };
 const TOP = 24;
@@ -102,13 +103,8 @@ function load(c, state, E) {
     const now = location.hash === '#edhrec' ? ctx(state, E) : null;
     if (now && now.key === c.key) renderView();
   };
-  fetch('/api/edhrec/' + encodeURIComponent(c.slug) + '/' + c.b, { signal: AbortSignal.timeout(TIMEOUT()) })
-    .then(async r => {
-      if (r.status === 404) return done({ missing: true });
-      if (!r.ok) return done({ error: true });
-      const doc = await r.json();
-      done(Array.isArray(doc.cards) ? { doc } : { error: true });
-    })
+  getCommander(c.slug, c.b, { timeout: TIMEOUT() })
+    .then(doc => done(doc.missing ? { missing: true } : Array.isArray(doc.cards) ? { doc } : { error: true }))
     .catch(() => done({ error: true }));
 }
 

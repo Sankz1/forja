@@ -1,4 +1,5 @@
 // Carga de datos con caché en IndexedDB, versionada por status.built.
+import { mode, dataUrl, statusUrl } from './mode.js';
 const DB_NAME = 'forja';
 const STORE = 'data';
 
@@ -44,8 +45,9 @@ async function getJson(url) {
 // Versión de datos con la que arrancó la página (status.built de loadData) y sus datos.
 // Textos y worker usan exactamente esta versión aunque el servidor refresque después:
 // cards.json va en el orden de Scryfall y los índices cambian entre versiones.
-let page = { version: null, cards: null, combos: null };
+let page = { version: null, cards: null, combos: null, img: null };
 export const pageVersion = () => page.version;
+export const pageImg = () => page.img;
 
 // "El servidor ya tiene otra versión de datos": hay que recargar la página.
 export class StaleDataError extends Error {
@@ -59,14 +61,14 @@ async function hitOf(key, version) {
 
 // Una pasada: status → cards/combos (caché o red) → comprueba que todo es de status.built.
 async function loadOnce(onProgress) {
-  const status = await getJson('/api/status');
+  const status = await getJson(statusUrl());
   const v = status.built;
   const [cHit, kHit] = await Promise.all([hitOf('cards', v), hitOf('combos', v)]);
   if (cHit && kHit) return { status, cards: cHit, combos: kHit, ok: true, fresh: [] };
   const fresh = [];
   const net = (key, msg) => {
     if (onProgress) onProgress(msg);
-    return getJson(`/data/${key}.json`).then(d => { fresh.push(key); return d; });
+    return getJson(dataUrl(key)).then(d => { fresh.push(key); return d; });
   };
   const [cards, combos] = await Promise.all([
     cHit || net('cards', 'Descargando cartas…'),
@@ -75,7 +77,7 @@ async function loadOnce(onProgress) {
   // cards.json lleva su propio built; combos.json no, así que además el status no debe
   // haber cambiado durante la descarga.
   let ok = !cards.built || cards.built === v;
-  if (ok) ok = (await getJson('/api/status')).built === v;
+  if (ok) ok = (await getJson(statusUrl())).built === v;
   return { status, cards, combos, ok, fresh };
 }
 
@@ -87,9 +89,15 @@ export async function loadData({ onProgress } = {}) {
     for (const k of r.fresh) await cachePut(k, { version: status.built, data: k === 'cards' ? cards : combos });
   }
   // Sin validar no se cachea nada; la versión de la página es la de las cartas que tiene.
-  page = { version: r.ok ? status.built : (cards.built || status.built), cards, combos };
+  page = { version: r.ok ? status.built : (cards.built || status.built), cards, combos, img: null };
+  // Web: mapa nombre → imagen del CDN de Scryfall (lo genera la reconstrucción diaria)
+  if (mode.static) {
+    let img = await hitOf('img', page.version);
+    if (!img) { if (onProgress) onProgress('Descargando imágenes…'); img = await getJson(dataUrl('img')).catch(() => ({})); if (r.ok) await cachePut('img', { version: status.built, data: img }); }
+    page.img = img;
+  }
   if (onProgress) onProgress('Preparando…');
-  return { status, cards, combos };
+  return { status, cards, combos, img: page.img };
 }
 
 // Textos Oracle de la versión de la página. Si la caché no los tiene y el servidor ya sirve
@@ -98,10 +106,10 @@ export async function loadTexts() {
   const v = page.version;
   const hit = await hitOf('texts', v);
   if (hit) return hit;
-  if ((await getJson('/api/status')).built !== v) throw new StaleDataError();
-  const texts = await getJson('/data/texts.json');
+  if ((await getJson(statusUrl())).built !== v) throw new StaleDataError();
+  const texts = await getJson(dataUrl('texts'));
   const n = page.cards && Array.isArray(page.cards.cards) ? page.cards.cards.length : null;
-  if ((n !== null && texts.length !== n) || (await getJson('/api/status')).built !== v) throw new StaleDataError();
+  if ((n !== null && texts.length !== n) || (await getJson(statusUrl())).built !== v) throw new StaleDataError();
   await cachePut('texts', { version: v, data: texts });
   return texts;
 }

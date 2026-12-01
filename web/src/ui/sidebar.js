@@ -1,6 +1,7 @@
 // Barra lateral: logo, comandante(s) en imagen real, veredicto del bracket, selector B2/B3/B4,
 // navegación, fecha de los datos y botón "Actualizar datos".
 // En ≤ 860 px se pliega en una barra superior con botón de menú (ver app.css).
+import { mode, statusUrl } from '../mode.js';
 import E from '../engine.js';
 import { esc, cardImg, toast, reloadToast } from './common.js';
 import { pageVersion } from '../data.js';
@@ -116,6 +117,7 @@ export function pollStep(s, w, now = Date.now()) {
 export function initDataStatus(status) {
   builtAtLoad = pageVersion() || status.built || null;   // versión de los datos que usa la página
   showStatus(status);
+  if (mode.static) { document.getElementById('refreshBtn').hidden = true; return; }   // web: la actualiza GitHub Actions cada día
   if (status.refreshing || dataIsOld(status)) poll({ auto: true, lastRun: status.lastRun || null });
 }
 
@@ -133,7 +135,7 @@ function showStatus(s) {
 }
 
 async function getStatus() {
-  const r = await fetch('/api/status');
+  const r = await fetch(statusUrl());
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
