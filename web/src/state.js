@@ -2,7 +2,7 @@
 // deckText sustituye a leer #deck del DOM: la vista Lista puede no estar montada.
 // cmdVals/cmdInvalid guardan lo que muestran los campos Comandante/Partner.
 export const state = {
-  texts: null, textsLoading: false,
+  texts: null, textsLoading: false, textsStale: false,
   bracket: 3, budget: 0, total: 0, src: 'min',
   plan: null, edh: {},
   rep: null, parsed: null,

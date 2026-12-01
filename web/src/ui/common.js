@@ -25,6 +25,12 @@ export function toast(msg, opts = {}) {
   toast.t = setTimeout(() => t.classList.remove('on'), opts.ms || (opts.action ? 12000 : 1800));
 }
 
+// Aviso único "datos nuevos": lo usan la barra lateral (refresco terminado) y la carga de textos
+// (el servidor ya sirve otra versión que la de la página).
+export function reloadToast() {
+  toast('Datos actualizados — recarga para usarlos', { action: { label: 'Recargar', onClick: () => location.reload() } });
+}
+
 // ---------- maná ----------
 const PIPC = { W: '#f8f1d8', U: '#2c78c4', B: '#2a2526', R: '#d4372c', G: '#1f7a43', C: '#cfc8c5' };
 export function pip(s, extra) {
@@ -189,10 +195,16 @@ export const deckCards = s => [...s.rep.cmds, ...s.rep.main, ...s.adds];
 let textsP = null;
 export function ensureTexts() {
   if (state.texts) return Promise.resolve(state.texts);
+  if (state.textsStale) return Promise.resolve(null);
   if (!textsP) {
     state.textsLoading = true;
     textsP = loadTexts().then(t => { state.texts = t; return t; })
-      .catch(() => { textsP = null; return null; })
+      .catch(e => {
+        textsP = null;
+        // Otra versión en el servidor: sin textos (serían de otras cartas) y aviso de recarga.
+        if (e && e.stale) { state.textsStale = true; reloadToast(); }
+        return null;
+      })
       .finally(() => { state.textsLoading = false; });
   }
   return textsP;

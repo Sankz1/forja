@@ -1,18 +1,18 @@
 import E from './engine.js';
-import { loadData } from './data.js';
 
-let ready = null;
-function init() {
-  if (!ready) {
-    ready = loadData().then(({ cards, combos }) => E.init(cards, combos));
-    ready.catch(() => { ready = null; });
+// Las cartas y combos llegan del hilo principal (los de la versión que cargó la página)
+// en el primer mensaje; el worker nunca descarga datos por su cuenta.
+let ready = false;
+
+self.onmessage = ({ data }) => {
+  if (data.init) {
+    E.init(data.init.cards, data.init.combos);
+    ready = true;
+    return;
   }
-  return ready;
-}
-
-self.onmessage = async ({ data: { id, rep, n } }) => {
+  const { id, rep, n } = data;
   try {
-    await init();
+    if (!ready) throw new Error('worker sin datos');
     self.postMessage({ id, result: E.simulate(rep, n) });
   } catch (e) {
     self.postMessage({ id, error: String(e && e.message || e) });

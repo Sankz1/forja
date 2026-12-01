@@ -30,7 +30,7 @@ function body(i) {
       '<div class="mstat">' + status + '</div>' +
       '<h2 id="mTitle">' + esc(c[C.N]) + '</h2>' +
       '<p class="mtype">' + typeLine + '</p>' +
-      '<div class="oracle">' + (tx ? oracleHtml(tx[1]) + (tx[2] ? '<b class="mpt">' + esc(tx[2].replace(/^L/, 'Lealtad ').replace(/^D/, 'Defensa ')) + '</b>' : '') : '<span class="loadtxt">' + (textsFailed ? 'No se pudo cargar el texto.' : 'Cargando texto…') + '</span>') + '</div>' +
+      '<div class="oracle">' + (tx ? oracleHtml(tx[1]) + (tx[2] ? '<b class="mpt">' + esc(tx[2].replace(/^L/, 'Lealtad ').replace(/^D/, 'Defensa ')) + '</b>' : '') : '<span class="loadtxt">' + (state.textsStale ? 'Los datos se han actualizado: recarga la página para ver el texto.' : textsFailed ? 'No se pudo cargar el texto.' : 'Cargando texto…') + '</span>') + '</div>' +
       '<dl class="facts">' +
         '<dt>Funciones</dt><dd>' + esc(rolesOf(i).join(', ') || '—') + '</dd>' +
         '<dt>Precio</dt><dd>TCGplayer ' + (tcg >= 0 ? money(tcg) : '—') + ' · Card Kingdom ' + (ck >= 0 ? money(ck) : '—') + '</dd>' +

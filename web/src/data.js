@@ -41,37 +41,79 @@ async function getJson(url) {
   return r.json();
 }
 
-async function cached(key, version, url, onProgress, msg) {
+// Versión de datos con la que arrancó la página (status.built de loadData) y sus datos.
+// Textos y worker usan exactamente esta versión aunque el servidor refresque después:
+// cards.json va en el orden de Scryfall y los índices cambian entre versiones.
+let page = { version: null, cards: null, combos: null };
+export const pageVersion = () => page.version;
+
+// "El servidor ya tiene otra versión de datos": hay que recargar la página.
+export class StaleDataError extends Error {
+  constructor() { super('Los datos del servidor han cambiado: recarga la página'); this.stale = true; }
+}
+
+async function hitOf(key, version) {
   const hit = await cacheGet(key);
-  if (hit && hit.version === version && hit.data) return hit.data;
-  if (onProgress) onProgress(msg);
-  const data = await getJson(url);
-  await cachePut(key, { version, data });
-  return data;
+  return hit && hit.version === version && hit.data ? hit.data : null;
+}
+
+// Una pasada: status → cards/combos (caché o red) → comprueba que todo es de status.built.
+async function loadOnce(onProgress) {
+  const status = await getJson('/api/status');
+  const v = status.built;
+  const [cHit, kHit] = await Promise.all([hitOf('cards', v), hitOf('combos', v)]);
+  if (cHit && kHit) return { status, cards: cHit, combos: kHit, ok: true, fresh: [] };
+  const fresh = [];
+  const net = (key, msg) => {
+    if (onProgress) onProgress(msg);
+    return getJson(`/data/${key}.json`).then(d => { fresh.push(key); return d; });
+  };
+  const [cards, combos] = await Promise.all([
+    cHit || net('cards', 'Descargando cartas…'),
+    kHit || net('combos', 'Descargando combos…'),
+  ]);
+  // cards.json lleva su propio built; combos.json no, así que además el status no debe
+  // haber cambiado durante la descarga.
+  let ok = !cards.built || cards.built === v;
+  if (ok) ok = (await getJson('/api/status')).built === v;
+  return { status, cards, combos, ok, fresh };
 }
 
 export async function loadData({ onProgress } = {}) {
-  const status = await getJson('/api/status');
-  const v = status.built;
-  const [cards, combos] = await Promise.all([
-    cached('cards', v, '/data/cards.json', onProgress, 'Descargando cartas…'),
-    cached('combos', v, '/data/combos.json', onProgress, 'Descargando combos…'),
-  ]);
+  let r = await loadOnce(onProgress);
+  if (!r.ok) r = await loadOnce(onProgress);   // cambio de versión a mitad: un reintento
+  const { status, cards, combos } = r;
+  if (r.ok) {
+    for (const k of r.fresh) await cachePut(k, { version: status.built, data: k === 'cards' ? cards : combos });
+  }
+  // Sin validar no se cachea nada; la versión de la página es la de las cartas que tiene.
+  page = { version: r.ok ? status.built : (cards.built || status.built), cards, combos };
   if (onProgress) onProgress('Preparando…');
   return { status, cards, combos };
 }
 
+// Textos Oracle de la versión de la página. Si la caché no los tiene y el servidor ya sirve
+// otra versión, lanza StaleDataError en vez de devolver textos de otras cartas.
 export async function loadTexts() {
-  const status = await getJson('/api/status');
-  return cached('texts', status.built, '/data/texts.json');
+  const v = page.version;
+  const hit = await hitOf('texts', v);
+  if (hit) return hit;
+  if ((await getJson('/api/status')).built !== v) throw new StaleDataError();
+  const texts = await getJson('/data/texts.json');
+  const n = page.cards && Array.isArray(page.cards.cards) ? page.cards.cards.length : null;
+  if ((n !== null && texts.length !== n) || (await getJson('/api/status')).built !== v) throw new StaleDataError();
+  await cachePut('texts', { version: v, data: texts });
+  return texts;
 }
 
 let worker = null;
 let seq = 0;
 const pending = new Map();
 
+// El worker no descarga nada: recibe las cartas y combos de la página al crearse.
 function getWorker() {
   if (worker) return worker;
+  if (!page.cards || !page.combos) throw new Error('datos no cargados');
   worker = new Worker(new URL('./sim.worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
     const p = pending.get(data.id);
@@ -84,6 +126,7 @@ function getWorker() {
     pending.clear();
     worker = null;
   };
+  worker.postMessage({ init: { cards: page.cards, combos: page.combos } });
   return worker;
 }
 
@@ -92,6 +135,7 @@ export function simulateAsync(rep, n) {
   const id = ++seq;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    getWorker().postMessage({ id, rep: { main: rep.main, qty: rep.qty }, n });
+    try { getWorker().postMessage({ id, rep: { main: rep.main, qty: rep.qty }, n }); }
+    catch (e) { pending.delete(id); reject(e); }
   });
 }
