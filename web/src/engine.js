@@ -217,6 +217,10 @@
     // Rampa que fija colores (signets, rocks)
     main.filter(i => !isLand(i) && has(i, R.ramp)).forEach(i => { const pr = cards[i][PROD]; for (let k = 0; k < 5; k++) if ((pr & (1 << k)) && (ci & (1 << k))) sources[k] += 0.5 * qty.get(i); });
     const pipTotal = pips.reduce((a, b) => a + b, 0) || 1;
+    // Tierras: un solo criterio por mazo. La recomendación sale de la curva y la rampa, y el rango
+    // del medidor (Resumen, Mejoras, pros/contras) es esa recomendación ±1, no un 35–38 fijo.
+    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, roles.ramp.n - 10) * 0.5) + ((goalOf(opts.plan) || {}).landDelta || 0)));
+    { const L = roles.land; L.min = landRec - 1; L.max = landRec + 1; L.st = L.n < L.min ? 'low' : L.n > L.max ? 'high' : 'ok'; }
     const landsN = roles.land.n;
     const mana = COLORS.map((c, k) => {
       if (!(ci & (1 << k))) return null;
@@ -224,8 +228,6 @@
       const want = Math.max(10, Math.round(share * landsN * 1.05 + (pips[k] > 0 ? 4 : 0)));
       return { c, k, pips: pips[k], share, sources: Math.round(sources[k] * 10) / 10, want, st: sources[k] + 0.01 < want * 0.85 ? 'low' : 'ok' };
     }).filter(Boolean);
-    const rampN = roles.ramp.n;
-    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, rampN - 10) * 0.5) + ((goalOf(opts.plan) || {}).landDelta || 0)));
 
     // Reglas de Bracket
     const gcs = deckIdx.filter(isGC);
@@ -561,7 +563,6 @@
     const lowC = rep.mana.filter(m => m.st === 'low');
     if (lowC.length) cons.push(`Fuentes cortas de ${lowC.map(m => m.c).join(', ')} para tu demanda de símbolos.`);
     else if (rep.mana.length > 1) pros.push('Base de maná equilibrada con tu demanda de colores.');
-    if (Math.abs(rep.roles.land.n - rep.landRec) >= 3) cons.push(`Con esta curva y rampa sugerimos ~${rep.landRec} tierras (tienes ${rep.roles.land.n}).`);
     return { pros, cons };
   }
 

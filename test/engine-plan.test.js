@@ -111,3 +111,33 @@ test('ramp: autoPlan no corta rampa y añade rampa', () => {
   assert.ok(p.steps.some(s => s.add >= 0 && (E.cards[s.add][C.ROLES] & E.R.ramp)));
   assert.ok(!E.cutCandidates(rep(ramp), 60).some(x => E.cards[x.i][C.ROLES] & E.R.ramp));
 });
+
+// ---- Coherencia de tierras: un solo criterio por mazo ----
+// rampa: mazo con mucha rampa barata (recomendación baja, < 35)
+const withLands = (n, rampa) => {
+  let t = deckText().replace('36 Forest', n + ' Forest');
+  if (rampa) for (let k = 0; k < 10; k++) t = t.replace('1 Relleno Mazo ' + k + '\n', '1 Rampa Ligera ' + k + '\n');
+  return E.parse(t);
+};
+test('tierras: el mazo de rampa barata recomienda menos de 35 (caso real que se contradecía)', () => {
+  assert.ok(E.analyze(withLands(33, true), { bracket: 3 }).landRec < 35);
+});
+test('tierras: el rango del medidor sale de la recomendación del mazo', () => {
+  for (const n of [30, 33, 35, 36, 38, 41]) for (const plan of [null, ramp]) for (const rampa of [false, true]) {
+    const r = E.analyze(withLands(n, rampa), { bracket: 3, plan });
+    const L = r.roles.land;
+    assert.ok(L.min <= r.landRec && r.landRec <= L.max, `n=${n} rec=${r.landRec} rango=${L.min}-${L.max}`);
+    assert.equal(L.st, L.n < L.min ? 'low' : L.n > L.max ? 'high' : 'ok');
+  }
+});
+
+test('tierras: pros/contras no se contradicen', () => {
+  for (const n of [30, 33, 35, 36, 38, 41]) for (const rampa of [false, true]) {
+    const r = E.analyze(withLands(n, rampa), { bracket: 3 });
+    const lines = [...E.prosCons(r).pros, ...E.prosCons(r).cons].filter(s => /tierra/i.test(s));
+    const ok = lines.some(s => /^Tierras en rango/.test(s));
+    const off = lines.some(s => /sugerimos|Faltan tierras|Exceso de tierras/.test(s));
+    assert.ok(!(ok && off), lines.join(' | '));
+    assert.ok(lines.every(s => !/\d+–\d+/.test(s) || s.includes(String(r.landRec - 1)) ), lines.join(' | '));
+  }
+});
