@@ -336,3 +336,8 @@ body.modal-open { overflow: hidden; }
 .stack .tbtn2 { top: 3px; right: -11px; width: 24px; height: 24px; font-size: 16px; }
 .stack .tbtn2[aria-pressed=true] { font-size: 14px; }
 @media (max-width: 640px) { .stack .tbtn2 { right: -9px; } }
+
+/* Plan de juego (Mejoras) */
+.gameplan .filt { margin-bottom: 10px; }
+.gameplan .gp-h { margin: 6px 0 8px; font-size: 13px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+.gameplan .chip[disabled] { opacity: .5; cursor: default; }

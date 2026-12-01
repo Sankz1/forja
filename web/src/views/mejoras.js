@@ -1,7 +1,43 @@
 // Vista "Mejoras" (#mejoras): plan automático con presupuesto, ajuste de Game Changers, combos a una
 // carta, huecos por función y candidatas a salir. Portada de viewImprove/planHtml en ART/app.js.
-import { registerView, renderDock } from '../ui/shell.js';
+import { registerView, renderDock, run, currentView } from '../ui/shell.js';
+import { loadThemes, setPlan } from '../gameplan.js';
 import { esc, money, cardRow, toast, prefetchImgs, ST_ES } from '../ui/common.js';
+
+// Nombre visible del plan de juego elegido
+function planName(state, E) {
+  const g = state.gameplan;
+  if (!g) return '';
+  return g.kind === 'goal' ? (E.GOALS.find(x => x.id === g.id) || {}).label || '' : g.name;
+}
+
+function selectorHtml(state, E) {
+  const g = state.gameplan, th = state.themes;
+  const on = (k, id) => !!g && g.kind === k && g.id === id;
+  const chip = (attrs, label, pressed, disabled) => '<button class="chip" type="button" ' + attrs + ' aria-pressed="' + pressed + '"' + (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>';
+  const cmd = state.rep.cmds.map(i => E.cards[i][E.col.N].split(',')[0]).join(' + ');
+  let themes;
+  if (!state.rep.cmds.length) themes = '<p class="note">Elige comandante para ver sus temas.</p>';
+  else if (!th || th.status === 'loading') themes = '<p class="note" role="status">Cargando temas…</p>';
+  else if (th.status === 'error') themes = '<p class="note">Temas no disponibles sin EDHREC.</p>';
+  else if (th.status === 'none') themes = '<p class="note">EDHREC no tiene temas para este comandante.</p>';
+  else themes = '<div class="filt" role="group" aria-label="Temas del comandante">' + th.list.map(t => chip('data-gtheme="' + esc(t.slug) + '" data-gname="' + esc(t.name) + '"', t.name, on('theme', t.slug))).join('') + '</div>';
+  let status = '';
+  if (g && g.kind === 'theme' && !g.score) status = g.error ? '<p class="note tbad">No se pudieron cargar las cartas del tema ' + esc(g.name) + '. Vuelve a elegirlo para reintentar.</p>' : '<p class="note" role="status">Cargando cartas del tema ' + esc(g.name) + '…</p>';
+  return '<section class="panel gameplan"><div class="ph"><h2>Plan de juego</h2></div><div class="pb">' +
+    '<p class="sub">Elige cómo quieres jugar el mazo y las mejoras se adaptan. Presupuesto, bracket y Game Changers siguen mandando.</p>' +
+    '<div class="filt" role="group" aria-label="Objetivo">' + chip('data-gnone="1"', 'Ninguno', !g) + E.GOALS.map(x => chip('data-ggoal="' + x.id + '"', x.label, on('goal', x.id))).join('') + '</div>' +
+    (state.rep.cmds.length ? '<h3 class="gp-h">Temas de ' + esc(cmd) + '</h3>' : '') + themes + status +
+  '</div></section>';
+}
+
+function themeHtml(state, E, row) {
+  const g = state.gameplan;
+  if (!g || g.kind !== 'theme' || !g.score) return '';
+  const list = E.themeSuggest(state.rep, 12, { budget: state.budget });
+  return sec('Cartas del tema ' + esc(g.name), 'Las más jugadas en los mazos de ese tema en EDHREC, filtradas por tu identidad, bracket y presupuesto.',
+    list.length ? '<div class="cards">' + list.map(x => row(x.i, { meta: 'en el ' + Math.round(x.incl * 100) + ' % de esos mazos' })).join('') + '</div>' : '<div class="empty">Sin cartas del tema con este presupuesto y bracket.</div>');
+}
 
 function planHtml(state, E, row) {
   const r = state.rep;
@@ -14,7 +50,7 @@ function planHtml(state, E, row) {
       '<span class="arrow" aria-hidden="true">→</span>' +
       (st.add >= 0 ? row(st.add, { toggle: false, tag: '<span class="pill ok">entra</span>' }) : '<div class="empty slim">Sin reemplazo dentro del presupuesto: pon una tierra básica.</div>') +
       '<span class="why">' + esc(st.why) + '</span></div>').join('');
-  return '<section class="panel plan"><div class="ph"><h2>Plan automático</h2>' +
+  return '<section class="panel plan"><div class="ph"><h2>Plan automático' + (planName(state, E) ? ' <span class="num">· ajustado a: ' + esc(planName(state, E)) + '</span>' : '') + '</h2>' +
       (p.steps.length ? '<button class="btn small" type="button" id="useplan">Cargar plan en cambios</button>' : '') + '</div><div class="pb">' +
       '<div class="tot"><b>' + money(p.spent) + '</b><span>' + (lim ? 'de ' + money(lim) + ' de presupuesto' : 'sin límite de presupuesto') + ' · ' + p.steps.length + ' cambio' + (p.steps.length !== 1 ? 's' : '') + (state.budget ? ' · máx. ' + money(state.budget * 100) + ' por carta' : '') + '</span></div>' + bar +
       (p.steps.length ? '<div class="swaps">' + steps + '</div>' : '<div class="empty">Nada que arreglar con estas reglas y este presupuesto.</div>') +
@@ -27,7 +63,7 @@ const sec = (title, sub, inner, cls) => '<section class="panel' + (cls ? ' ' + c
 function render(state, E) {
   const r = state.rep, C = E.col, opts = { budget: state.budget };
   const row = cardRow;
-  let html = planHtml(state, E, row);
+  let html = selectorHtml(state, E) + planHtml(state, E, row);
   // 1. Game Changers
   const g = E.gcAdvice(r, opts);
   if (g.mode === 'cut') {
@@ -41,6 +77,7 @@ function render(state, E) {
   const winG = groups.filter(x => x.win || x.infinite).slice(0, 8);
   html += sec('Mejorar combos: añade una carta', 'Cartas que completan un combo con piezas que ya juegas, filtradas para que no rompan B' + r.bracket + '.',
     winG.length ? '<div class="cards">' + winG.map(x => row(x.m, { why: x.combos.length + ' combo' + (x.combos.length > 1 ? 's' : '') + ': ' + x.best.feats.slice(0, 2).join(' · ') + ' (con ' + x.best.cards.filter(i => i !== x.m).map(i => E.cards[i][C.N]).join(' + ') + ')', tag: '<span class="pill ' + x.st + '">' + ST_ES[x.st] + '</span>' })).join('') + '</div>' : '<div class="empty">No hay combos infinitos a una carta que respeten el bracket.</div>');
+  html += themeHtml(state, E, row);
   // 3. Huecos por función
   const used = new Set();
   const low = Object.values(r.roles).filter(x => x.st === 'low');
@@ -56,8 +93,21 @@ function render(state, E) {
   return '<div class="mejoras">' + html + '</div>';
 }
 
+// Tras un cambio de plan o la llegada de datos: reanaliza con el plan (run repinta la vista)
+const refresh = () => { if (currentView() === 'mejoras') run({ quiet: true }); };
+
 function bind(root, state, E, { signal }) {
   prefetchImgs([...root.querySelectorAll('[data-card]')].map(b => +b.dataset.card), 'small');
+  const slug = state.rep.cmds.length ? E.edhrecSlug(state.rep.cmds) : '';
+  if (!state.themes || state.themes.slug !== slug) loadThemes(state, E, { onChange: refresh });
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-gnone],[data-ggoal],[data-gtheme]');
+    if (!b) return;
+    const sel = b.dataset.gnone ? null : b.dataset.ggoal ? { kind: 'goal', id: b.dataset.ggoal } : { kind: 'theme', id: b.dataset.gtheme, name: b.dataset.gname };
+    const p = setPlan(state, E, sel, { onChange: refresh });
+    refresh();
+    p.catch(() => {});
+  }, { signal });
   root.addEventListener('click', e => {
     if (!e.target.closest('#useplan')) return;
     state.adds.clear(); state.cuts.clear();
