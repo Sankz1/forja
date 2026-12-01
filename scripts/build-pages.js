@@ -22,6 +22,7 @@ if (!r.ok) { console.error('reconstrucción fallida:', r.error); process.exit(1)
 fs.mkdirSync(out, { recursive: true });
 const cur = path.join(dataDir, 'current');
 for (const f of ['cards.json', 'combos.json', 'texts.json', 'status.json']) fs.copyFileSync(path.join(cur, f), path.join(out, f));
+fs.cpSync(path.join(cur, 'combo-steps'), path.join(out, 'combo-steps'), { recursive: true });
 fs.writeFileSync(path.join(out, 'img.json'), JSON.stringify(images));
 fs.rmSync(dataDir, { recursive: true, force: true });
 log('datos web en', out);

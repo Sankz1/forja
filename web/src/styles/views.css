@@ -341,3 +341,20 @@ body.modal-open { overflow: hidden; }
 .gameplan .filt { margin-bottom: 10px; }
 .gameplan .gp-h { margin: 6px 0 8px; font-size: 13px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
 .gameplan .chip[disabled] { opacity: .5; cursor: default; }
+
+/* "Cómo funciona" de los combos a una carta */
+.combo-sug { display: flex; flex-direction: column; gap: 6px; }
+.howto { border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); font-size: 13.5px; }
+.howto summary { cursor: pointer; padding: 8px 12px; font-weight: 600; min-height: 32px; }
+.howto .hb { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.howto .hb p { margin: 0; }
+.howto ul, .howto ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; }
+.howto .cpieces { list-style: none; padding-left: 0; }
+.howto .cpieces .new { color: var(--accent); font-weight: 600; }
+.howto .cpieces .meta, .howto .cothers .meta { margin-left: 6px; }
+
+/* Primera visita: invitación a pegar la lista */
+.welcome { border: 1px dashed var(--line2); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.welcome h3 { margin: 0; font-size: 16px; }
+.welcome p { margin: 0; font-size: 13.5px; color: var(--muted, inherit); }
+body.nodeck .mhead, body.nodeck .kpis, body.nodeck #verdict, body.nodeck #vchip, body.nodeck #origbar { display: none !important; }

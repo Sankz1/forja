@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { paths } from './config.js';
+import { shardName } from '../shared/combo-shard.js';
 
 const DAY = 24 * 3600 * 1000;
 const MOR = 'https://github.com/Morador3/mtg-data/releases/latest/download';
@@ -118,7 +119,7 @@ export async function refresh({ dataDir, download = defaultDownload, build, rena
     const files = await download(p.raw, { log });
     const scryfall = await verifyManifest(files.manifest, p.raw);
     log('sumas OK, scryfall', scryfall);
-    const { cardsJson, textsJson, combosJson } = await build({
+    const { cardsJson, textsJson, combosJson, comboSteps = [] } = await build({
       oraclePath: files.oracle, spellbookPath: files.spellbook, tagsPath: files.tags, ckPath: files.ck, scryfall, log
     });
     const st = statusOf(cardsJson);
@@ -129,6 +130,8 @@ export async function refresh({ dataDir, download = defaultDownload, build, rena
     fs.writeFileSync(path.join(outDir, 'texts.json'), JSON.stringify(textsJson));
     fs.writeFileSync(path.join(outDir, 'combos.json'), JSON.stringify(combosJson));
     fs.writeFileSync(path.join(outDir, 'status.json'), JSON.stringify(st, null, 1));
+    fs.mkdirSync(path.join(outDir, 'combo-steps'), { recursive: true });
+    comboSteps.forEach((o, n) => fs.writeFileSync(path.join(outDir, 'combo-steps', shardName(n) + '.json'), JSON.stringify(o)));
     await swap(dataDir, outDir, { rename, retryDelay });
     log('refresco OK:', cardsJson.cards.length, 'cartas,', st.game_changers.length, 'GC,', combosJson.combos.length, 'combos');
     return { ok: true, status: st };

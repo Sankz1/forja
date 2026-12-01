@@ -64,7 +64,8 @@ function fakeBuild(n, { gc = 2 } = {}) {
     return {
       cardsJson: { v: 2, scryfall: args.scryfall, spellbook: '2026-11-29T10:00:00Z', cardkingdom: '2026-11-28', tagger: true, built: '2026-11-30T20:00Z', cards },
       textsJson: cards.map(() => ['', '', '', 'c', '']),
-      combosJson: { features: ['Infinite mana'], combos: [] }
+      combosJson: { features: ['Infinite mana'], combos: [] },
+      comboSteps: [{ a: ['paso', '', ''] }, {}]
     };
   };
   fn.calls = calls;
@@ -109,6 +110,8 @@ test('refresh: 31 000 cartas => current nuevo, prev con el anterior, raw y tmp l
   });
   assert.deepEqual(r.status, st);
   assert.equal(fs.readFileSync(path.join(p.current, 'status.json'), 'utf8'), JSON.stringify(st, null, 1));
+  assert.deepEqual(readJson(path.join(p.current, 'combo-steps', '00.json')), { a: ['paso', '', ''] });
+  assert.deepEqual(readJson(path.join(p.current, 'combo-steps', '01.json')), {});
   assert.equal(readJson(path.join(p.current, 'cards.json')).cards.length, 31000);
   assert.equal(readJson(path.join(p.current, 'texts.json')).length, 31000);
   assert.deepEqual(readJson(path.join(p.current, 'combos.json')), { features: ['Infinite mana'], combos: [] });

@@ -129,3 +129,28 @@ test('loadData web: si img.json falla no se guarda un mapa vacío', async () => 
   routes['/forja/data/img.json?v=W3'] = [200, { A: 'z' }];
   assert.deepEqual((await loadData({})).img, { A: 'z' });
 });
+
+// ---- Pasos de combos bajo demanda ----
+const { loadComboSteps, clearComboSteps } = await import('../web/src/data.js');
+const { shardOf, shardName } = await import('../shared/combo-shard.js');
+test('loadComboSteps web: baja solo el fragmento del combo, versionado y en caché', async () => {
+  clearComboSteps();
+  routes['/forja/data/status.json'] = [200, { built: 'W9' }];
+  routes['/forja/data/cards.json?v=W9'] = [200, { built: 'W9', cards: [['A']] }];
+  routes['/forja/data/combos.json?v=W9'] = [200, { features: [], combos: [] }];
+  routes['/forja/data/img.json?v=W9'] = [200, {}];
+  await loadData({});
+  const url = '/forja/data/combo-steps/' + shardName(shardOf('1-2')) + '.json?v=W9';
+  routes[url] = [200, { '1-2': ['Paso 1\nPaso 2', 'fácil', 'notable'] }];
+  calls = [];
+  assert.deepEqual(await loadComboSteps('1-2'), ['Paso 1\nPaso 2', 'fácil', 'notable']);
+  assert.equal(await loadComboSteps('no-esta-' + '1-2'.length), null);
+  await loadComboSteps('1-2');
+  assert.equal(calls.filter(u => u === url).length, 1);
+});
+
+test('loadComboSteps local usa /data y un fallo devuelve null sin romper', async () => {
+  clearComboSteps(); mode.static = false;
+  routes['/data/combo-steps/' + shardName(shardOf('7')) + '.json'] = new Error('red caída');
+  assert.equal(await loadComboSteps('7'), null);
+});

@@ -8,6 +8,7 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamArray } from 'stream-json/streamers/stream-array.js';
 import { streamValues } from 'stream-json/streamers/stream-values.js';
 import { classify, CI, TYPEB, MLD_FP, py } from './classify.js';
+import { SHARDS, shardOf } from '../../shared/combo-shard.js';
 
 const SKIP_LAYOUT = new Set(['token', 'double_faced_token', 'emblem', 'art_series', 'planar', 'scheme', 'vanguard', 'augment', 'host', 'reversible_card']);
 const TAG_BITS = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512 };
@@ -168,6 +169,7 @@ async function readCards(oraclePath, tagger, ck) {
 
 async function readCombos(spellbookPath, byOracle) {
   const feat = new Map(), feats = [], combos = [];
+  const steps = Array.from({ length: SHARDS }, () => ({}));
   let skipped = 0;
   await pipeline(
     fs.createReadStream(spellbookPath), zlib.createGunzip(),
@@ -195,10 +197,11 @@ async function readCombos(spellbookPath, byOracle) {
         const cmdr = [];
         v.uses.forEach((u, k) => { if (u.mustBeCommander) cmdr.push(k); });
         combos.push([v.id, ids, v.bracketTag, pop, v.manaValueNeeded || 0, fl, v.requires.length, cmdr]);
+        steps[shardOf(v.id)][v.id] = [v.description || '', v.easyPrerequisites || '', v.notablePrerequisites || ''];
       }
     }
   );
-  return { feats, combos, skipped };
+  return { feats, combos, skipped, steps };
 }
 
 // Segunda pasada como en Python: el primer valor de la clave raíz "timestamp".
@@ -229,13 +232,14 @@ export async function buildData({ oraclePath, spellbookPath, tagsPath, ckPath, s
   const ck = ckPath ? await loadCardKingdom(ckPath) : { date: '', prices: new Map() };
   const { cards, texts, byOracle } = await readCards(oraclePath, tagger, ck);
   log('cards', cards.length);
-  const { feats, combos, skipped } = await readCombos(spellbookPath, byOracle);
+  const { feats, combos, skipped, steps } = await readCombos(spellbookPath, byOracle);
   log('combos', combos.length, 'skipped', skipped, 'feats', feats.length);
   const timestamp = await readTimestamp(spellbookPath);
   const built = new Date().toISOString().slice(0, 16) + 'Z';
   return {
     cardsJson: { v: 2, scryfall, spellbook: timestamp, cardkingdom: ck.date, tagger: Boolean(tagsPath), built, cards },
     textsJson: texts,
-    combosJson: { features: feats, combos }
+    combosJson: { features: feats, combos },
+    comboSteps: steps
   };
 }

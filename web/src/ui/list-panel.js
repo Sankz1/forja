@@ -1,7 +1,7 @@
 // Vista "Lista" (#lista): la lista pegada, comandante/partner, presupuesto y fuente de precio,
 // Analizar/Vaciar, avisos de nombres no reconocidos y, debajo, las reglas del bracket (r.checks).
 import { setOriginal } from '../original.js';
-import { registerView, run, renderVerdict, renderDock } from './shell.js';
+import { registerView, run, renderVerdict, renderDock, loadSample } from './shell.js';
 import { store } from '../state.js';
 import { esc, cardRow } from './common.js';
 
@@ -24,7 +24,9 @@ function render(state) {
     '<section class="panel" aria-labelledby="h-list">' +
       '<div class="ph"><h2 id="h-list">Tu lista</h2><span class="meta" id="count">' + r.total + ' cartas</span></div>' +
       '<div class="pb listgrid">' +
-        '<div class="deckcol"><textarea id="deck" spellcheck="false" aria-label="Lista del mazo">' + esc(state.deckText) + '</textarea>' +
+        '<div class="deckcol">' +
+          (!r.total && !state.deckText.trim() ? '<div class="welcome"><h3>Empieza pegando tu lista</h3><p>Cópiala desde Moxfield, Archidekt, MTGO o Arena (nombres en inglés, una carta por línea) y pulsa <b>Analizar</b>. Después verás el mazo, las mejoras y los combos.</p><button class="btn ghost small" id="sample" type="button">Usar una lista de ejemplo</button></div>' : '') +
+          '<textarea id="deck" spellcheck="false" aria-label="Lista del mazo" placeholder="Commander&#10;1 Miirym, Sentinel Wyrm&#10;&#10;Deck&#10;1 Sol Ring&#10;…">' + esc(state.deckText) + '</textarea>' +
           (state.sample ? '<p class="note" id="samplenote">Lista de ejemplo (Muldrotha, con fallos a propósito). Pega la tuya desde Moxfield, Archidekt, MTGO o Arena: nombres en inglés, una carta por línea.</p>' : '') +
         '</div>' +
         '<div class="formcol">' +
@@ -115,7 +117,10 @@ function bind(root, state, E, { signal }) {
 
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.id === 'go') { state.deckText = ta.value; setOriginal(ta.value); run({ anim: true }); }
+    // primera lista: tras analizarla se pasa al mazo
+    const toDeck = () => { if (state.rep.total && (!location.hash || location.hash === '#lista')) location.hash = 'mazo'; };
+    if (t.id === 'go') { const first = !state.rep.total; state.deckText = ta.value; setOriginal(ta.value); run({ anim: true }); if (first) toDeck(); }
+    else if (t.id === 'sample') { loadSample(); toDeck(); }
     else if (t.id === 'clear') { state.undo.push(ta.value); ta.value = ''; state.deckText = ''; ta.focus(); }
     else if (t.dataset.cmdfix) {
       const k = state.cmdInvalid[0] ? 0 : 1, el = $(k ? '#cmd2' : '#cmd');

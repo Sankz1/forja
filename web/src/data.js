@@ -1,5 +1,6 @@
 // Carga de datos con caché en IndexedDB, versionada por status.built.
 import { mode, dataUrl, statusUrl, statusOpts } from './mode.js';
+import { shardOf, shardName } from '../../shared/combo-shard.js';
 const DB_NAME = 'forja';
 const STORE = 'data';
 
@@ -146,4 +147,19 @@ export function simulateAsync(rep, n) {
     try { getWorker().postMessage({ id, rep: { main: rep.main, qty: rep.qty }, n }); }
     catch (e) { pending.delete(id); reject(e); }
   });
+}
+
+// Pasos de un combo de Commander Spellbook: [descripción, requisitos fáciles, requisitos notables] o null.
+// Baja solo el fragmento data/combo-steps/NN.json del combo, una vez por versión de datos.
+const stepShards = new Map();   // NN -> Promise<objeto>
+export const clearComboSteps = () => stepShards.clear();
+export async function loadComboSteps(id) {
+  const n = shardName(shardOf(id));
+  let p = stepShards.get(n);
+  if (!p) {
+    p = getJson(dataUrl('combo-steps/' + n, page.version));
+    stepShards.set(n, p);
+    p.catch(() => stepShards.delete(n));   // un fallo se reintenta la próxima vez
+  }
+  try { const o = await p; return (o && o[id]) || null; } catch { return null; }
 }

@@ -31,7 +31,7 @@ jobs:
       - name: Compilar interfaz web
         run: npm run build:pages
       - name: Añadir datos
-        run: mkdir -p web/dist/data && cp data-out/*.json web/dist/data/
+        run: mkdir -p web/dist/data && cp -r data-out/. web/dist/data/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

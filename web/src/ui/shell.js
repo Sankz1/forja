@@ -23,6 +23,7 @@ import { state, store } from '../state.js';
 import { SAMPLE_DECK } from '../sample.js';
 import { restorePlan } from '../gameplan.js';
 import { setOriginal, ensureOriginal, isModified, revertToOriginal } from '../original.js';
+import { startDeck, routeFor } from '../first-run.js';
 import { $, esc, money, addsCost, toast, ciPips, installImgFallback, installPreview } from './common.js';
 import { sidebarHtml, updateSidebar, setNavCurrent, bindSidebar, initDataStatus, NAV } from './sidebar.js';
 
@@ -33,7 +34,7 @@ let mounted = null;   // nombre de la vista pintada en #view
 let viewAbort = null; // AbortController de los manejadores de la vista montada
 
 export function registerView(name, view) { VIEWS[name] = view; }
-export function currentView() { const h = location.hash.slice(1); return NAMES.includes(h) ? h : 'mazo'; }
+export function currentView() { return routeFor(location.hash.slice(1), !!(state.rep && state.rep.total), NAMES); }
 
 export function renderView() {
   if (!state.rep) return;
@@ -54,6 +55,13 @@ function refreshView() {
 
 // ---------- análisis (portado de ART/app.js:85-115) ----------
 // opts.anim: sello animado y toast (como run(true) del original); opts.quiet: sin toast (arranque).
+// Carga la lista de ejemplo (botón de la vista Lista en la primera visita).
+export function loadSample() {
+  state.deckText = SAMPLE_DECK; state.sample = true;
+  setOriginal(SAMPLE_DECK);
+  run();
+}
+
 export function run(opts = {}) {
   const text = state.deckText;
   store.set('deck', text);
@@ -73,6 +81,7 @@ export function run(opts = {}) {
   // plan de juego: se restaura al cambiar de comandante
   if ((cmds.length ? E.edhrecSlug(cmds) : '') !== state.gameplanSlug) restorePlan(state, E, cmds);
   state.rep = E.analyze(parsed, { bracket: state.bracket, commanders: cmds, plan: state.gameplan });
+  document.body.classList.toggle('nodeck', !state.rep.total);   // sin lista: oculta veredicto y cifras vacías
   state.lastText = text;
   state.adds = new Set([...prevAdds].filter(i => !state.rep.inDeck.has(i)));
   state.cuts = new Set([...prevCuts].filter(i => state.rep.inDeck.has(i) && !cmds.includes(i)));
@@ -160,10 +169,9 @@ export function setBracket(b) {
 
 // ---------- montaje ----------
 function restore() {
-  const saved = store.get('deck');
-  if (saved && saved.trim()) state.deckText = saved;
-  else { state.deckText = SAMPLE_DECK; state.sample = true; }
-  ensureOriginal(state.deckText);   // primera vez (o datos de antes de esta función): la lista actual es la original
+  // primera visita: lista vacía y vista Lista (ver first-run.js); el ejemplo se carga con un botón
+  state.deckText = startDeck(store.get('deck'));
+  if (state.deckText) ensureOriginal(state.deckText);   // primera vez (o datos de antes de esta función): la lista actual es la original
   const b = +store.get('bracket'); if (b >= 2 && b <= 4) state.bracket = b;
   const bu = +store.get('budget'); if (bu > 0) state.budget = bu;
   const tt = +store.get('total'); if (tt > 0) state.total = tt;

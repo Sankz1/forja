@@ -2,6 +2,7 @@
 // carta, huecos por función y candidatas a salir. Portada de viewImprove/planHtml en ART/app.js.
 import { registerView, renderDock, run, currentView } from '../ui/shell.js';
 import { loadThemes, setPlan, planStale } from '../gameplan.js';
+import { loadComboSteps } from '../data.js';
 import { esc, money, cardRow, toast, prefetchImgs, ST_ES } from '../ui/common.js';
 
 // Nombre visible del plan de juego elegido
@@ -37,6 +38,33 @@ function themeHtml(state, E, row) {
   const list = E.themeSuggest(state.rep, 12, { budget: state.budget });
   return sec('Cartas del tema ' + esc(g.name), 'Las más jugadas en los mazos de ese tema en EDHREC, filtradas por tu identidad, bracket y presupuesto.',
     list.length ? '<div class="cards">' + list.map(x => row(x.i, { meta: 'en el ' + Math.round(x.incl * 100) + ' % de esos mazos' })).join('') + '</div>' : '<div class="empty">Sin cartas del tema con este presupuesto y bracket.</div>');
+}
+
+// "Cómo funciona" de una carta que completa combos: piezas, resultado, bracket y (al abrir) pasos.
+function comboPieces(c, m, r, E) {
+  return '<ul class="cpieces">' + c.cards.map((i, k) => '<li class="' + (i === m ? 'new' : 'have') + '">' + (i === m ? '➕ ' : '✓ ') + esc(E.cards[i][E.col.N]) +
+    '<span class="meta">' + (i === m ? 'esta carta' : r.cmds.includes(i) ? 'tu comandante' : 'ya en tu mazo') + (c.cmdr.includes(k) ? ' · debe ser comandante' : '') + '</span></li>').join('') + '</ul>';
+}
+function howHtml(x, r, E) {
+  const c = x.best, name = esc(E.cards[x.m][E.col.N]);
+  const others = x.combos.filter(o => o !== c).slice(0, 3);
+  return '<details class="howto" data-combo="' + esc(c.id) + '"><summary>Cómo funciona</summary><div class="hb">' +
+    '<p><b>Por qué esta carta:</b> con ' + name + ' completas ' + x.combos.length + ' combo' + (x.combos.length > 1 ? 's' : '') + ' usando piezas que ya juegas.</p>' +
+    comboPieces(c, x.m, r, E) +
+    '<p><b>Resultado:</b> ' + esc(c.feats.join(' · ')) + '</p>' +
+    '<p><b>Bracket:</b> <span class="pill ' + c.b3.st + '">' + ST_ES[c.b3.st] + '</span> ' + esc(c.b3.why) + ' · maná ' + c.manaNeeded + (c.req ? ' · ' + c.req + ' requisito' + (c.req > 1 ? 's' : '') + ' extra' : '') + '</p>' +
+    '<div class="steps" data-steps="' + esc(c.id) + '"><p class="note" role="status">Cargando pasos…</p></div>' +
+    (others.length ? '<p><b>Otros combos con esta carta:</b></p><ul class="cothers">' + others.map(o => '<li>' + o.cards.map(i => esc(E.cards[i][E.col.N])).join(' + ') + ' <span class="meta">' + esc(o.feats.slice(0, 2).join(' · ')) + '</span></li>').join('') + '</ul>' : '') +
+    '<a class="ext" href="https://commanderspellbook.com/combo/' + encodeURIComponent(c.id) + '/" target="_blank" rel="noopener">Ver en Commander Spellbook ↗</a>' +
+  '</div></details>';
+}
+function stepsHtml(st) {
+  if (!st) return '<p class="note">No hay pasos guardados para este combo: míralos en Commander Spellbook.</p>';
+  const [desc, easy, notable] = st;
+  const lines = String(desc).split(/\n+/).map(t => t.trim()).filter(Boolean);
+  const req = [easy, notable].map(t => String(t || '').trim()).filter(Boolean);
+  return (req.length ? '<p><b>Antes de empezar:</b> ' + req.map(esc).join(' · ') + '</p>' : '') +
+    (lines.length ? '<p><b>Pasos</b> <span class="meta">(en inglés, de Commander Spellbook)</span></p><ol class="csteps">' + lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>' : '<p class="note">Sin pasos detallados en Commander Spellbook.</p>');
 }
 
 function planHtml(state, E, row) {
@@ -77,7 +105,7 @@ function render(state, E) {
   const groups = E.groupAlmost(r).filter(x => r.bracket >= 4 || x.st !== 'bad');
   const winG = groups.filter(x => x.win || x.infinite).slice(0, 8);
   html += sec('Mejorar combos: añade una carta', 'Cartas que completan un combo con piezas que ya juegas, filtradas para que no rompan B' + r.bracket + '.',
-    winG.length ? '<div class="cards">' + winG.map(x => row(x.m, { why: x.combos.length + ' combo' + (x.combos.length > 1 ? 's' : '') + ': ' + x.best.feats.slice(0, 2).join(' · ') + ' (con ' + x.best.cards.filter(i => i !== x.m).map(i => E.cards[i][C.N]).join(' + ') + ')', tag: '<span class="pill ' + x.st + '">' + ST_ES[x.st] + '</span>' })).join('') + '</div>' : '<div class="empty">No hay combos infinitos a una carta que respeten el bracket.</div>');
+    winG.length ? '<div class="cards">' + winG.map(x => '<div class="combo-sug">' + row(x.m, { why: x.combos.length + ' combo' + (x.combos.length > 1 ? 's' : '') + ': ' + x.best.feats.slice(0, 2).join(' · ') + ' (con ' + x.best.cards.filter(i => i !== x.m).map(i => E.cards[i][C.N]).join(' + ') + ')', tag: '<span class="pill ' + x.st + '">' + ST_ES[x.st] + '</span>' }) + howHtml(x, r, E) + '</div>').join('') + '</div>' : '<div class="empty">No hay combos infinitos a una carta que respeten el bracket.</div>');
   html += themeHtml(state, E, row);
   // 3. Huecos por función
   const used = new Set();
@@ -102,6 +130,14 @@ function bind(root, state, E, { signal }) {
   prefetchImgs([...root.querySelectorAll('[data-card]')].map(b => +b.dataset.card), 'small');
   const slug = state.rep.cmds.length ? E.edhrecSlug(state.rep.cmds) : '';
   if (slug && (!state.themes || state.themes.slug !== slug)) loadThemes(state, E, { onChange: refresh });
+  // "Cómo funciona": los pasos se bajan al abrirlo (toggle no burbujea: captura)
+  root.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d.matches || !d.matches('details.howto') || !d.open || d.dataset.loaded) return;
+    d.dataset.loaded = '1';
+    const box = d.querySelector('[data-steps]');
+    loadComboSteps(d.dataset.combo).then(st => { if (box.isConnected) box.innerHTML = stepsHtml(st); });
+  }, { capture: true, signal });
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-gnone],[data-ggoal],[data-gtheme]');
     if (!b) return;

@@ -49,7 +49,7 @@ function setup({ tags, ck } = {}) {
   const spellbook = {
     timestamp: '2026-11-29T10:00:00Z',
     variants: [
-      variant('1-2', ['Muldrotha, the Gravetide', 'Animate Dead'], { requires: [{}], produces: [{ feature: { name: 'Infinite ETB' } }, { feature: { name: 'Infinite mana' } }] }),
+      variant('1-2', ['Muldrotha, the Gravetide', 'Animate Dead'], { description: 'Cast Animate Dead\nLoop it', easyPrerequisites: 'All cards on the battlefield', notablePrerequisites: 'Muldrotha is your commander', requires: [{}], produces: [{ feature: { name: 'Infinite ETB' } }, { feature: { name: 'Infinite mana' } }] }),
       variant('3-4', ['Thrasios, Triton Hero', 'Sol Ring']),
       variant('5', ['Sol Ring', 'Counterspell'], { status: 'NW' }),
       variant('6', ['Sol Ring', 'Counterspell', 'Time Warp'], { popularity: 7 }),
@@ -180,4 +180,19 @@ test('readTimestamp: estable al cortar la lectura (sin "Premature close" intermi
   const errs = [];
   for (let k = 0; k < 500; k++) { try { assert.equal(await readTimestamp(f), '2026-11-29T00:00:00Z'); } catch (e) { errs.push(e.code || e.message); } }
   assert.deepEqual(errs, []);
+});
+
+import { shardOf, SHARDS } from '../shared/combo-shard.js';
+test('buildData: pasos de combos repartidos en fragmentos por id', async () => {
+  const { comboSteps, combosJson } = await buildData({ ...setup(), scryfall: '2026-11-29' });
+  assert.equal(comboSteps.length, SHARDS);
+  assert.deepEqual(comboSteps[shardOf('1-2')]['1-2'], ['Cast Animate Dead\nLoop it', 'All cards on the battlefield', 'Muldrotha is your commander']);
+  assert.deepEqual(comboSteps[shardOf('3-4')]['3-4'], ['', '', '']);
+  const ids = comboSteps.flatMap(o => Object.keys(o)).sort();
+  assert.deepEqual(ids, combosJson.combos.map(c => c[0]).sort());
+});
+
+test('shardOf: estable y dentro del rango', () => {
+  assert.equal(shardOf('1164-1329-2575'), shardOf('1164-1329-2575'));
+  for (const id of ['1', '1-2', '99999-1-3']) assert.ok(shardOf(id) >= 0 && shardOf(id) < SHARDS);
 });
