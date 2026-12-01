@@ -1,0 +1,32 @@
+/* Tokens del tema "Grimorio moderno" (solo oscuro). Valores base fijados en Global Constraints. */
+:root {
+  color-scheme: dark;
+  --bg: #12131a;
+  --panel: #191b25;
+  --panel2: #1b1d29;
+  --inset: #14151d;
+  --line: #2a2d3b;
+  --line2: #353949;
+  --ink: #e7e6ee;
+  --mute: #9b9aae;
+  --faint: #6c6b80;
+  --accent: #8b7cff;
+  --accent2: #a597ff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(139, 124, 255, .14);
+  --ok: #6ee7a8;
+  --warn: #f0b153;
+  --bad: #ff7084;
+  --ok-soft: rgba(110, 231, 168, .12);
+  --warn-soft: rgba(240, 177, 83, .12);
+  --bad-soft: rgba(255, 112, 132, .12);
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 16px;
+  --card-r: 4.75% / 3.4%;          /* esquinas de carta real (63×88) */
+  --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 8px 24px rgba(0, 0, 0, .28);
+  --shadow-card: 0 14px 34px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .4);
+  --side-w: 284px;
+  --font: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
