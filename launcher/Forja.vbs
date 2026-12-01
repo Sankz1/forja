@@ -56,6 +56,15 @@ If Http("GET", "api/ping", 300) <> 200 Then
     WScript.Quit 1
   End If
   If Not fso.FolderExists(logDir) Then fso.CreateFolder logDir
+  ' Rotacion: forja.log > 1 MB pasa a forja.log.1 (sustituye al anterior)
+  On Error Resume Next
+  If fso.FileExists(logFile) Then
+    If fso.GetFile(logFile).Size > 1048576 Then
+      If fso.FileExists(logFile & ".1") Then fso.DeleteFile logFile & ".1", True
+      fso.MoveFile logFile, logFile & ".1"
+    End If
+  End If
+  On Error GoTo 0
   sh.CurrentDirectory = proj
   sh.Run "cmd /c """"" & node & """ server\index.js >> """ & logFile & """ 2>&1""", 0, False
   up = False

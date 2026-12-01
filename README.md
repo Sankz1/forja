@@ -16,6 +16,18 @@ launcher\install.cmd
 
 `install.cmd` compila la interfaz (`npm run build`) y crea los accesos directos "Forja" y "Detener Forja" en el Escritorio.
 
+### Primer arranque con la carpeta de datos vacía
+
+Si la carpeta de datos (ver [Datos](#datos)) aún no tiene `current/cards.json`, el primer arranque descarga y construye los datos (Scryfall, Commander Spellbook, Card Kingdom) en segundo plano. Tarda unos minutos y necesita internet; mientras tanto la ventana muestra "No se pudieron cargar los datos de cartas. Recarga la página." Espera y recarga (F5). El avance y los errores quedan en el [registro](#registro) y en `/api/status`.
+
+Para no esperar, se pueden copiar unos datos ya construidos (una carpeta con `cards.json`, `combos.json`, `texts.json` y `status.json`) antes de abrir Forja:
+
+```
+node scripts/seed.js <carpeta>
+```
+
+`seed.js` no sobrescribe datos existentes. Si los datos copiados tienen más de 24 h, Forja los actualiza sola al arrancar.
+
 ## Desarrollo
 
 ```
@@ -44,4 +56,4 @@ curl -X POST http://127.0.0.1:5180/api/refresh
 
 ## Registro
 
-`%LOCALAPPDATA%\Forja\forja.log`
+`%LOCALAPPDATA%\Forja\forja.log`. Al abrir Forja, si pasa de 1 MB se renombra a `forja.log.1` (sustituye al anterior) y se empieza uno nuevo.

@@ -64,7 +64,7 @@ function bind(root, state, E, { signal }) {
   ta.addEventListener('input', () => {
     state.deckText = ta.value;
     if (state.sample) { state.sample = false; const n = $('#samplenote'); if (n) n.remove(); }
-    clearTimeout(saveT); saveT = setTimeout(() => store.set('deck', state.deckText), 400);
+    clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; store.set('deck', state.deckText); }, 400);
   }, on);
 
   // Comandante escrito a mano (portado de cmdChanged/readCmdInputs del original)
@@ -103,7 +103,14 @@ function bind(root, state, E, { signal }) {
     if (srcChanged) $('#rules').innerHTML = checksHtml(state.rep);   // precios de las filas
   };
   let budgetT;
-  ['#budget', '#total', '#src'].forEach(id => { $(id).addEventListener('change', budgetChanged, on); $(id).addEventListener('input', () => { clearTimeout(budgetT); budgetT = setTimeout(budgetChanged, 450); }, on); });
+  ['#budget', '#total', '#src'].forEach(id => { $(id).addEventListener('change', budgetChanged, on); $(id).addEventListener('input', () => { clearTimeout(budgetT); budgetT = setTimeout(() => { budgetT = null; budgetChanged(); }, 450); }, on); });
+
+  // Al desmontar la vista (el router aborta signal antes de sustituir el DOM): aplica lo que
+  // esperaba su temporizador y lo cancela, para no perder ediciones ni disparar sobre otra vista.
+  signal.addEventListener('abort', () => {
+    if (saveT) { clearTimeout(saveT); saveT = null; store.set('deck', state.deckText); }
+    if (budgetT) { clearTimeout(budgetT); budgetT = null; budgetChanged(); }
+  }, { once: true });
 
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
