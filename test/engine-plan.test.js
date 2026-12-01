@@ -141,3 +141,51 @@ test('tierras: pros/contras no se contradicen', () => {
     assert.ok(lines.every(s => !/\d+–\d+/.test(s) || s.includes(String(r.landRec - 1)) ), lines.join(' | '));
   }
 });
+
+// ---- El plan automático ajusta las tierras al rango del mazo ----
+const landsN = (r, p) => {
+  const isL = i => E.isLand(i);
+  let n = r.roles.land.n;
+  p.steps.forEach(s => { if (s.add >= 0 && isL(s.add)) n++; if (s.cut >= 0 && isL(s.cut)) n -= r.qty.get(s.cut) || 1; });
+  return n;
+};
+test('autoPlan: faltan tierras → añade no básicas de tus colores hasta el mínimo, sin cortar tierras', () => {
+  const r = E.analyze(withLands(30), { bracket: 3 });
+  assert.equal(r.roles.land.st, 'low');
+  const p = E.autoPlan(r, {});
+  const ls = p.steps.filter(s => s.kind === 'land');
+  assert.ok(ls.length > 0);
+  assert.ok(ls.every(s => E.isLand(s.add) && !(E.cards[s.add][C.TB] & E.T.basic) && (E.cards[s.add][C.PROD] & r.ci)));
+  assert.ok(ls.every(s => s.cut < 0 || !E.isLand(s.cut)));
+  assert.match(ls[0].why, /^faltan tierras \(\d+ de \d+–\d+\)$/);
+  assert.ok(landsN(r, p) >= r.roles.land.min, 'tierras finales ' + landsN(r, p));
+  assert.ok(!p.steps.some(s => s.add === E.find('Tierra Azul')));
+});
+
+test('autoPlan: tierras dentro del presupuesto por carta', () => {
+  const r = E.analyze(withLands(30), { bracket: 3 });
+  const p = E.autoPlan(r, { perCard: 0.45 });   // 45 centavos: solo Tierra Fuera 0..5
+  const ls = p.steps.filter(s => s.kind === 'land');
+  assert.ok(ls.length > 0);
+  assert.ok(ls.every(s => E.priceOf(s.add) <= 45));
+});
+
+test('autoPlan: sobran tierras → corta no básicas poco jugadas y nunca básicas', () => {
+  let t = deckText();
+  for (let k = 0; k < 6; k++) t = t.replace('1 Relleno Mazo ' + k + '\n', '1 Tierra Mazo ' + k + '\n');   // 42 tierras
+  const r = E.analyze(E.parse(t), { bracket: 3 });
+  assert.equal(r.roles.land.st, 'high');
+  const p = E.autoPlan(r, {});
+  const ls = p.steps.filter(s => s.kind === 'land');
+  assert.ok(ls.length > 0);
+  assert.ok(ls.every(s => E.isLand(s.cut) && !(E.cards[s.cut][C.TB] & E.T.basic)));
+  assert.ok(ls.every(s => s.add < 0 || !E.isLand(s.add)));
+  assert.match(ls[0].why, /^sobran tierras \(\d+ de \d+–\d+\)$/);
+  assert.ok(landsN(r, p) <= r.roles.land.max, 'tierras finales ' + landsN(r, p));
+});
+
+test('autoPlan: tierras en rango → sin pasos de tierras', () => {
+  const r = E.analyze(withLands(37), { bracket: 3 });
+  assert.equal(r.roles.land.st, 'ok');
+  assert.ok(!E.autoPlan(r, {}).steps.some(s => s.kind === 'land'));
+});

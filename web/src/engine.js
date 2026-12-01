@@ -454,7 +454,6 @@
       if (piece !== undefined && !forced.some(f => f[0] === piece)) forced.push([piece, 'rompe el combo temprano ' + c.cards.map(x => cards[x][N]).join(' + '), 'rule']);
     });
     forced.forEach(([i, why, kind]) => { if (cut.has(i)) return; const r = repl(i); take(i, r, why, kind); });
-    // 2) huecos de rol
     const cutPool = cutCandidates(rep, 40).map(x => x.i).filter(i => !rep.cmds.includes(i));
     const nextCut = () => {
       const gcNow = rep.gcs.filter(g => !cut.has(g)).length;
@@ -468,6 +467,32 @@
       }
       return -1;
     };
+    // 1b) tierras al rango del mazo (recomendación ±1)
+    const notes = [];
+    const L = rep.roles.land;
+    let landN = L.n;
+    const landTxt = () => landN + ' de ' + L.min + '–' + L.max;
+    while (landN < L.min && steps.length < o.maxSwaps) {
+      const s = suggest(rep, 'land', 1, { budget: o.perCard, left, exclude: exclude() });
+      const c = nextCut();
+      if (!s.length || c < 0) break;
+      take(c, s[0], 'faltan tierras (' + landTxt() + ')', 'land');
+      landN++;
+    }
+    if (landN < L.min) notes.push('Faltan ' + (L.min - landN) + ' tierra' + (L.min - landN > 1 ? 's' : '') + ' y no hay más candidatas con este presupuesto: añade básicas en Lista.');
+    if (landN > L.max) {
+      // no básicas menos jugadas primero; las básicas no se cortan (los cambios van por carta completa)
+      const pool = rep.main.filter(i => isLand(i) && !(cards[i][TB] & T.basic) && !cut.has(i)).sort((a, b) => cards[b][RANK] - cards[a][RANK]);
+      for (const i of pool) {
+        if (landN <= L.max || steps.length >= o.maxSwaps) break;
+        const need = roleKeys.map(k => rep.roles[k]).sort((a, b) => (roleCount[a.k] - a.min) - (roleCount[b.k] - b.min))[0];
+        const s = suggest(rep, need.k, 1, { budget: o.perCard, left, exclude: exclude() });
+        take(i, s.length ? s[0] : -1, 'sobran tierras (' + landTxt() + ')', 'land');
+        landN -= rep.qty.get(i) || 1;
+      }
+      if (landN > L.max) notes.push('Sobran ' + (landN - L.max) + ' tierra' + (landN - L.max > 1 ? 's' : '') + ' básica' + (landN - L.max > 1 ? 's' : '') + ': quítalas a mano en Lista.');
+    }
+    // 2) huecos de rol
     let guard = 0;
     while (steps.length < o.maxSwaps && guard++ < 30) {
       const low = roleKeys.map(k => rep.roles[k]).filter(r => roleCount[r.k] < r.min).sort((a, b) => (roleCount[a.k] - a.min) - (roleCount[b.k] - b.min));
@@ -497,7 +522,7 @@
       take(c, x.m, 'completa combo con ' + x.best.cards.filter(i => i !== x.m).map(i => cards[i][N]).join(' + '), 'combo');
     });
     const spent = steps.reduce((a, s) => a + s.cost, 0);
-    return { steps, spent, left, cut, add, overBudget: o.total > 0 && spent > o.total * 100 };
+    return { steps, spent, left, cut, add, notes, overBudget: o.total > 0 && spent > o.total * 100 };
   }
 
   // Slug al estilo EDHREC: "Muldrotha, the Gravetide" -> "muldrotha-the-gravetide"

@@ -29,6 +29,10 @@ export function makeDb() {
   for (let k = 0; k < 4; k++) add('Barrido Fuera ' + k, 4, T.sorcery, R.wipe, { rank: 3200 + k });
   for (let k = 0; k < 8; k++) add('Proteccion Fuera ' + k, 1, T.sorcery, R.protection, { rank: 3300 + k });
   for (let k = 0; k < 6; k++) add('Tema Fuera ' + k, 3, T.creature, 0, { rank: 4000 + k, price: 300 });
+  // Tierras no básicas: en el mazo (poco jugadas) y fuera (dan verde)
+  for (let k = 0; k < 6; k++) add('Tierra Mazo ' + k, 0, T.land, 0, { rank: 7000 + k, price: 20, prod: G });
+  for (let k = 0; k < 8; k++) add('Tierra Fuera ' + k, 0, T.land, 0, { rank: 1500 + k, price: 40 + k, prod: G });
+  add('Tierra Azul', 0, T.land, 0, { rank: 1400, price: 10, prod: U, ci: U });
   add('Tema Cara', 3, T.creature, 0, { rank: 4100, price: 5000 });
   add('Tema Azul', 3, T.creature, 0, { rank: 4101, ci: U });
   add('Tema Prohibida', 3, T.creature, 0, { rank: 4102, flags: 2 });

@@ -54,6 +54,7 @@ function planHtml(state, E, row) {
       (p.steps.length ? '<button class="btn small" type="button" id="useplan">Cargar plan en cambios</button>' : '') + '</div><div class="pb">' +
       '<div class="tot"><b>' + money(p.spent) + '</b><span>' + (lim ? 'de ' + money(lim) + ' de presupuesto' : 'sin límite de presupuesto') + ' · ' + p.steps.length + ' cambio' + (p.steps.length !== 1 ? 's' : '') + (state.budget ? ' · máx. ' + money(state.budget * 100) + ' por carta' : '') + '</span></div>' + bar +
       (p.steps.length ? '<div class="swaps">' + steps + '</div>' : '<div class="empty">Nada que arreglar con estas reglas y este presupuesto.</div>') +
+      ((p.notes || []).length ? p.notes.map(n => '<p class="note tbad">' + esc(n) + '</p>').join('') : '') +
       '<p class="note">El presupuesto se ajusta en <a href="#lista">Lista</a>.</p>' +
     '</div></section>';
 }
