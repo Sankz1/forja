@@ -17,6 +17,17 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
   const ctx = { dataDir, paths: p, refresher };
   app.locals.ctx = ctx;
 
+  // Protección CSRF: si la petición trae Origin, debe ser esta misma app o el dev server de Vite.
+  // Sin Origin (lanzador VBS, curl) pasa.
+  const sameOrigin = (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin === undefined) return next();
+    const port = req.socket.localPort;
+    const ok = [`http://127.0.0.1:${port}`, `http://localhost:${port}`, 'http://localhost:5173', 'http://127.0.0.1:5173'];
+    if (ok.includes(origin)) return next();
+    res.status(403).json({ error: 'origen no permitido' });
+  };
+
   app.get('/api/ping', (req, res) => res.json({ ok: true }));
   app.get('/api/status', (req, res) => {
     let status = {};
@@ -24,14 +35,14 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
     const rs = ctx.refresher?.state() ?? { refreshing: false, lastError: null, lastRun: null };
     res.json({ ...status, dataDir, refreshing: rs.refreshing, lastError: rs.lastError, lastRun: rs.lastRun });
   });
-  app.post('/api/refresh', (req, res) => {
+  app.post('/api/refresh', sameOrigin, (req, res) => {
     if (!ctx.refresher) return res.status(503).json({ error: 'refresco no disponible' });
     if (!ctx.refresher.run()) return res.status(409).json({ error: 'ya hay un refresco en curso' });
     res.status(202).json({ started: true });
   });
 
   // Apagado local: solo loopback y Host exacto (evita DNS rebinding / peticiones de otras webs)
-  app.post('/api/shutdown', (req, res) => {
+  app.post('/api/shutdown', sameOrigin, (req, res) => {
     const addr = req.socket.remoteAddress;
     const port = req.socket.localPort;
     const loopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
@@ -75,7 +86,7 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
   });
 
   // Precarga en lote de las imágenes de un mazo: responde 202 y sigue en segundo plano.
-  app.post('/api/img/prefetch', express.json({ limit: '64kb' }), (req, res) => {
+  app.post('/api/img/prefetch', sameOrigin, express.json({ limit: '64kb' }), (req, res) => {
     const { names, size } = req.body || {};
     if (!Array.isArray(names) || names.length > PREFETCH_MAX || !names.every(n => typeof n === 'string' && imgSlug(n)) || !SIZES.includes(size)) {
       return res.status(400).json({ error: 'names (max ' + PREFETCH_MAX + ') o size invalido' });

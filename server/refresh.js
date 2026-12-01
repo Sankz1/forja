@@ -6,7 +6,6 @@ import zlib from 'node:zlib';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { paths } from './config.js';
-import { buildData } from './build/build.js';
 
 const DAY = 24 * 3600 * 1000;
 const MOR = 'https://github.com/Morador3/mtg-data/releases/latest/download';
@@ -104,7 +103,7 @@ async function swap(dataDir, outDir, { rename, retryDelay }) {
   }
 }
 
-export async function refresh({ dataDir, download = defaultDownload, build = buildData, rename = fs.promises.rename, retryDelay = 200, log = () => {} }) {
+export async function refresh({ dataDir, download = defaultDownload, build, rename = fs.promises.rename, retryDelay = 200, log = () => {} }) {
   const p = paths(dataDir);
   const outDir = path.join(p.tmp, 'out');
   const clean = () => {
@@ -115,6 +114,7 @@ export async function refresh({ dataDir, download = defaultDownload, build = bui
   };
   try {
     clean();
+    build ??= (await import('./build/build.js')).buildData;
     const files = await download(p.raw, { log });
     const scryfall = await verifyManifest(files.manifest, p.raw);
     log('sumas OK, scryfall', scryfall);

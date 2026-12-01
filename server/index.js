@@ -1,6 +1,5 @@
 import { createApp } from './app.js';
 import { resolveDataDir, ensureDirs, HOST, PORT } from './config.js';
-import { scheduleRefresh } from './refresh.js';
 
 const dataDir = resolveDataDir();
 const app = createApp({ dataDir, onShutdown: () => { app.locals.ctx.refresher?.stop?.(); process.exit(0); } });
@@ -13,7 +12,7 @@ server.on('error', err => {
   }
   throw err;
 });
-server.on('listening', () => {
+server.on('listening', async () => {
   try {
     ensureDirs(dataDir);
   } catch (e) {
@@ -21,5 +20,6 @@ server.on('listening', () => {
   }
   console.log(`Forja escuchando en http://${HOST}:${PORT} (datos: ${dataDir})`);
   // Trabajo pesado solo después de escuchar: a los 2 s si los datos tienen > 24 h, y luego cada 24 h
+  const { scheduleRefresh } = await import('./refresh.js');
   app.locals.ctx.refresher = scheduleRefresh(dataDir, { log: console.log });
 });
