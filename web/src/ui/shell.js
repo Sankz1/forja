@@ -21,6 +21,7 @@
 import E from '../engine.js';
 import { state, store } from '../state.js';
 import { SAMPLE_DECK } from '../sample.js';
+import { restorePlan } from '../gameplan.js';
 import { $, esc, money, addsCost, toast, ciPips, installImgFallback, installPreview } from './common.js';
 import { sidebarHtml, updateSidebar, setNavCurrent, bindSidebar, initDataStatus, NAV } from './sidebar.js';
 
@@ -68,7 +69,9 @@ export function run(opts = {}) {
   state.cmdVals = state.cmdVals.map((v, k) => state.cmdInvalid[k] ? v : (cmds[k] >= 0 ? E.cards[cmds[k]][C.N] : ''));
   const keep = !changed;   // conserva cambios pendientes si la lista no cambió
   const prevAdds = keep ? new Set(state.adds) : new Set(), prevCuts = keep ? new Set(state.cuts) : new Set();
-  state.rep = E.analyze(parsed, { bracket: state.bracket, commanders: cmds });
+  // plan de juego: se restaura al cambiar de comandante
+  if ((cmds.length ? E.edhrecSlug(cmds) : '') !== state.gameplanSlug) restorePlan(state, E, cmds);
+  state.rep = E.analyze(parsed, { bracket: state.bracket, commanders: cmds, plan: state.gameplan });
   state.lastText = text;
   state.adds = new Set([...prevAdds].filter(i => !state.rep.inDeck.has(i)));
   state.cuts = new Set([...prevCuts].filter(i => state.rep.inDeck.has(i) && !cmds.includes(i)));

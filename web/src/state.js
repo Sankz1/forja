@@ -5,6 +5,7 @@ export const state = {
   texts: null, textsLoading: false, textsStale: false,
   bracket: 3, budget: 0, total: 0, src: 'min',
   plan: null, edh: {},
+  gameplan: null, gameplanSlug: '', themes: null,
   rep: null, parsed: null,
   adds: new Set(), cuts: new Set(),
   comboFilter: 'all', undo: [],
@@ -19,4 +20,5 @@ export const state = {
 export const store = {
   get(k) { try { return localStorage.getItem('forja:' + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('forja:' + k, v); } catch { /* sin almacenamiento */ } },
+  del(k) { try { localStorage.removeItem('forja:' + k); } catch { /* sin almacenamiento */ } },
 };
