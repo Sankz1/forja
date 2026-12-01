@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import compression from 'compression';
 import { paths } from './config.js';
+import { validSlug, getEdhrec } from './edhrec.js';
 
 const WEB_DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 
-// opts: { dataDir, webDist?, setup?(app, ctx) } - tareas posteriores montan rutas via setup o sobre la app devuelta.
-export function createApp({ dataDir, webDist = WEB_DIST, setup } = {}) {
+// opts: { dataDir, webDist?, fetchFn?, setup?(app, ctx) } - tareas posteriores montan rutas via setup o sobre la app devuelta.
+export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch } = {}) {
   const app = express();
   const p = paths(dataDir);
   const ctx = { dataDir, paths: p, state: { refreshing: false } };
@@ -19,6 +20,19 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup } = {}) {
     let status = {};
     try { status = JSON.parse(fs.readFileSync(path.join(p.current, 'status.json'), 'utf8')); } catch {}
     res.json({ ...status, dataDir, refreshing: ctx.state.refreshing });
+  });
+
+  app.get('/api/edhrec/:slug/:bracket', async (req, res) => {
+    const bracket = Number(req.params.bracket);
+    if (!validSlug(req.params.slug) || !Number.isInteger(bracket) || bracket < 1 || bracket > 5) {
+      return res.status(400).json({ error: 'slug o bracket invalido' });
+    }
+    try {
+      const doc = await getEdhrec(req.params.slug, bracket, { cacheDir: p.edhrec, fetchFn });
+      res.status(doc.missing ? 404 : 200).json(doc);
+    } catch (e) {
+      res.status(502).json({ error: e.message });
+    }
   });
 
   if (setup) setup(app, ctx);
