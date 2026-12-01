@@ -77,7 +77,8 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
     }
     try {
       const file = await getImage(name, size, { imgDir: p.img, fetchFn });
-      if (!file) return res.status(404).json({ error: 'sin imagen' });
+      // Sin imagen en Scryfall: el navegador tampoco debe volver a pedirla en un día
+      if (!file) return res.set('Cache-Control', 'max-age=86400').status(404).json({ error: 'sin imagen' });
       res.set('Cache-Control', 'max-age=31536000, immutable');
       res.type('image/jpeg').sendFile(path.resolve(file));
     } catch (e) {
@@ -99,6 +100,13 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
   if (setup) setup(app, ctx);
 
   app.use('/data', compression(), express.static(p.current));
-  if (fs.existsSync(webDist)) app.use(compression(), express.static(webDist));
+  if (fs.existsSync(webDist)) {
+    // assets/ lleva hash en el nombre (Vite): inmutables. index.html y el resto, sin caché.
+    app.use('/assets', compression(), express.static(path.join(webDist, 'assets'), {
+      fallthrough: false,
+      setHeaders: res => res.set('Cache-Control', 'public, max-age=31536000, immutable'),
+    }));
+    app.use(compression(), express.static(webDist, { setHeaders: res => res.set('Cache-Control', 'no-cache') }));
+  }
   return app;
 }

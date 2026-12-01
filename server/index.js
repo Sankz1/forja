@@ -1,5 +1,5 @@
 import { createApp } from './app.js';
-import { resolveDataDir, ensureDirs, HOST, PORT } from './config.js';
+import { resolveDataDir, ensureDirs, recoverCurrent, HOST, PORT } from './config.js';
 
 const dataDir = resolveDataDir();
 const app = createApp({ dataDir, onShutdown: () => { app.locals.ctx.refresher?.stop?.(); process.exit(0); } });
@@ -13,6 +13,9 @@ server.on('error', err => {
   throw err;
 });
 server.on('listening', async () => {
+  // Antes de atender ninguna petición (código síncrono aquí, y solo si somos la instancia que
+  // escucha): un refresco interrumpido puede haber dejado los datos en prev/.
+  try { recoverCurrent(dataDir, console.log); } catch (e) { console.error('No se pudieron restaurar los datos de prev:', e.message); }
   try {
     ensureDirs(dataDir);
   } catch (e) {

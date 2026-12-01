@@ -61,11 +61,11 @@ test('getImage: 404 -> null sin cachear; error -> rechaza', async () => {
   const imgDir = tmpDir();
   assert.equal(await getImage('Nada', 'small', { imgDir, fetchFn: fakeFetch(404), delayMs: 0 }), null);
   assert.equal(fs.existsSync(path.join(imgDir, 'small', 'nada.jpg')), false);
-  await assert.rejects(getImage('Nada', 'small', { imgDir, fetchFn: fakeFetch(500), delayMs: 0 }), /HTTP 500/);
-  await assert.rejects(getImage('Nada', 'small', { imgDir, fetchFn: fakeFetch(new Error('red')), delayMs: 0 }), /red/);
-  assert.equal(fs.existsSync(path.join(imgDir, 'small', 'nada.jpg')), false);
-  // tras fallo, un reintento con exito funciona
-  assert.ok(await getImage('Nada', 'small', { imgDir, fetchFn: fakeFetch(), delayMs: 0 }));
+  await assert.rejects(getImage('Otra', 'small', { imgDir, fetchFn: fakeFetch(500), delayMs: 0 }), /HTTP 500/);
+  await assert.rejects(getImage('Otra', 'small', { imgDir, fetchFn: fakeFetch(new Error('red')), delayMs: 0 }), /red/);
+  assert.equal(fs.existsSync(path.join(imgDir, 'small', 'otra.jpg')), false);
+  // tras fallo (no 404), un reintento con exito funciona
+  assert.ok(await getImage('Otra', 'small', { imgDir, fetchFn: fakeFetch(), delayMs: 0 }));
 });
 
 test('ruta /api/img', async () => {
@@ -80,7 +80,9 @@ test('ruta /api/img', async () => {
     assert.equal(ok.headers.get('content-type'), 'image/jpeg');
     assert.equal(ok.headers.get('cache-control'), 'max-age=31536000, immutable');
     assert.deepEqual(Buffer.from(await ok.arrayBuffer()), JPEG);
-    assert.equal((await fetch(`${base}?name=Missing&size=normal`)).status, 404);
+    const miss = await fetch(`${base}?name=Missing&size=normal`);
+    assert.equal(miss.status, 404);
+    assert.equal(miss.headers.get('cache-control'), 'max-age=86400');
     assert.equal((await fetch(`${base}?name=Boom&size=normal`)).status, 502);
     assert.equal((await fetch(`${base}?name=Sol%20Ring&size=large`)).status, 400);
     assert.equal((await fetch(`${base}?name=Sol%20Ring`)).status, 400);
@@ -223,4 +225,32 @@ test('ruta POST /api/img/prefetch', async () => {
     for (let k = 0; k < 100 && !fs.existsSync(file); k++) await new Promise(res => setTimeout(res, 20));
     assert.ok(fs.existsSync(file));
   } finally { server.close(); }
+});
+
+test('getImage: un 404 se recuerda (por tamaño+slug) hasta que caduca', async () => {
+  const imgDir = tmpDir();
+  let t = 1000;
+  const now = () => t;
+  const fetchFn = fakeFetch(404);
+  assert.equal(await getImage('Sin Imagen', 'small', { imgDir, fetchFn, delayMs: 0, now }), null);
+  assert.equal(await getImage('Sin Imagen', 'small', { imgDir, fetchFn, delayMs: 0, now }), null);
+  assert.equal(fetchFn.calls.length, 1);                       // no vuelve a preguntar
+  assert.equal(await getImage('Sin Imagen', 'normal', { imgDir, fetchFn, delayMs: 0, now }), null);
+  assert.equal(fetchFn.calls.length, 2);                       // otro tamaño, otra entrada
+  t += 24 * 3600 * 1000 + 1;
+  const ok = fakeFetch();
+  assert.ok(await getImage('Sin Imagen', 'small', { imgDir, fetchFn: ok, delayMs: 0, now }));
+  assert.equal(ok.calls.length, 1);                            // caducado: se vuelve a pedir
+});
+
+test('prefetchImages: los not_found se recuerdan y getImage tampoco los pide', async () => {
+  const imgDir = tmpDir();
+  const fetchFn = scryfallFake();
+  const r1 = await prefetchImages(['Missing Uno', 'Sol Ring'], 'small', { imgDir, fetchFn, delayMs: 0 });
+  assert.equal(r1.notFound, 1);
+  const n = fetchFn.calls.length;
+  const r2 = await prefetchImages(['Missing Uno', 'Sol Ring'], 'small', { imgDir, fetchFn, delayMs: 0 });
+  assert.deepEqual([r2.notFound, r2.cached], [1, 1]);
+  assert.equal(await getImage('Missing Uno', 'small', { imgDir, fetchFn, delayMs: 0 }), null);
+  assert.equal(fetchFn.calls.length, n);                       // ni lote ni /cards/named
 });

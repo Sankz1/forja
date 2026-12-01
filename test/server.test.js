@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { resolveDataDir, paths, ensureDirs } from '../server/config.js';
+import { resolveDataDir, paths, ensureDirs, recoverCurrent } from '../server/config.js';
 import { createApp } from '../server/app.js';
 
 test('resolveDataDir: FORJA_DATA manda', () => {
@@ -67,4 +67,53 @@ test('/data/status.json comprimido', async () => {
   const r = await fetch(`${base}/data/status.json`, { headers: { 'Accept-Encoding': 'gzip' } });
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-encoding') || '', /gzip|br/);
+});
+
+test('web/dist: assets con hash inmutables, index.html sin caché', async () => {
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-dist-'));
+  fs.mkdirSync(path.join(dist, 'assets'));
+  fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Forja</title>');
+  fs.writeFileSync(path.join(dist, 'assets', 'main-abc123.js'), 'console.log(1)');
+  const app = createApp({ dataDir: tmp, webDist: dist });
+  const s = await new Promise(r => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
+  const b = `http://127.0.0.1:${s.address().port}`;
+  try {
+    const a = await fetch(`${b}/assets/main-abc123.js`);
+    assert.equal(a.status, 200);
+    assert.equal(a.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    for (const u of ['/', '/index.html']) {
+      const r = await fetch(b + u);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get('cache-control'), 'no-cache');
+    }
+    assert.equal((await fetch(`${b}/assets/nope.js`)).status, 404);
+  } finally {
+    s.close();
+    fs.rmSync(dist, { recursive: true, force: true });
+  }
+});
+
+test('recoverCurrent: sin current/cards.json pero con prev → restaura prev', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-rec-'));
+  try {
+    fs.mkdirSync(path.join(d, 'prev'));
+    fs.writeFileSync(path.join(d, 'prev', 'cards.json'), '{"built":"P"}');
+    fs.mkdirSync(path.join(d, 'current'));   // vacía, p. ej. creada por ensureDirs
+    const logs = [];
+    assert.equal(recoverCurrent(d, m => logs.push(m)), true);
+    assert.equal(fs.readFileSync(path.join(d, 'current', 'cards.json'), 'utf8'), '{"built":"P"}');
+    assert.equal(fs.existsSync(path.join(d, 'prev')), false);
+    assert.equal(logs.length, 1);
+    // current ya sano: no toca nada
+    fs.mkdirSync(path.join(d, 'prev'));
+    fs.writeFileSync(path.join(d, 'prev', 'cards.json'), '{"built":"Q"}');
+    assert.equal(recoverCurrent(d), false);
+    assert.equal(fs.readFileSync(path.join(d, 'current', 'cards.json'), 'utf8'), '{"built":"P"}');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('recoverCurrent: sin prev no hace nada', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-rec-'));
+  try { assert.equal(recoverCurrent(d), false); assert.equal(fs.existsSync(path.join(d, 'current')), false); }
+  finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

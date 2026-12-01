@@ -28,6 +28,19 @@ function waitTurn(delayMs) {
 // así una petición GET /api/img espera a la descarga del prefetch en vez de repetirla.
 const inflight = new Map();
 
+// Cartas sin imagen en Scryfall (404 / not_found), por fichero destino (tamaño + slug):
+// se recuerdan NOT_FOUND_TTL para no volver a preguntar en cada repintado.
+export const NOT_FOUND_TTL = 24 * 3600 * 1000;
+const notFound = new Map();   // file -> caduca (ms)
+function isNotFound(file, now) {
+  const until = notFound.get(file);
+  if (until === undefined) return false;
+  if (now < until) return true;
+  notFound.delete(file);
+  return false;
+}
+const markNotFound = (file, now, ttl) => { notFound.set(file, now + ttl); };
+
 function writeAtomic(file, buf) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${crypto.randomUUID()}.tmp`;
@@ -36,25 +49,26 @@ function writeAtomic(file, buf) {
   return file;
 }
 
-async function download(name, size, file, { fetchFn, delayMs }) {
+async function download(name, size, file, { fetchFn, delayMs, now, notFoundTtl }) {
   await waitTurn(delayMs);
   const front = String(name).split(' // ')[0];
   const url = `https://api.scryfall.com/cards/named?exact=${encodeURIComponent(front)}&format=image&version=${size}`;
   const r = await fetchFn(url, { headers: { 'User-Agent': 'Forja/1.0', Accept: 'image/*' }, signal: AbortSignal.timeout(15000) });
-  if (r.status === 404) return null;
+  if (r.status === 404) { markNotFound(file, now(), notFoundTtl); return null; }
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return writeAtomic(file, Buffer.from(await r.arrayBuffer()));
 }
 
-export async function getImage(name, size, { imgDir, fetchFn = fetch, delayMs = 100 } = {}) {
+export async function getImage(name, size, { imgDir, fetchFn = fetch, delayMs = 100, now = Date.now, notFoundTtl = NOT_FOUND_TTL } = {}) {
   if (!SIZES.includes(size)) throw new Error(`size invalido: ${size}`);
   const slug = imgSlug(name);
   if (!slug) throw new Error('nombre invalido');
   const file = path.join(imgDir, size, `${slug}.jpg`);
   if (fs.existsSync(file)) return file;
+  if (isNotFound(file, now())) return null;
   let p = inflight.get(file);
   if (!p) {
-    p = download(name, size, file, { fetchFn, delayMs }).finally(() => inflight.delete(file));
+    p = download(name, size, file, { fetchFn, delayMs, now, notFoundTtl }).finally(() => inflight.delete(file));
     inflight.set(file, p);
   }
   return p;
@@ -81,7 +95,7 @@ async function pool(items, limit, fn) {
 // >= delayMs que getImage) y descarga los JPEG del CDN (cards.scryfall.io) con `concurrency`
 // descargas a la vez. Escribe donde getImage los busca y registra cada fichero en `inflight`
 // antes de cualquier await. No rechaza: devuelve un resumen.
-export async function prefetchImages(names, size, { imgDir, fetchFn = fetch, delayMs = 100, concurrency = 8, batchSize = 75 } = {}) {
+export async function prefetchImages(names, size, { imgDir, fetchFn = fetch, delayMs = 100, concurrency = 8, batchSize = 75, now = Date.now, notFoundTtl = NOT_FOUND_TTL } = {}) {
   if (!SIZES.includes(size)) throw new Error(`size invalido: ${size}`);
   const res = { requested: 0, cached: 0, fetched: 0, notFound: 0, failed: 0 };
   const todo = new Map();   // slug -> { front, file, d }
@@ -89,6 +103,10 @@ export async function prefetchImages(names, size, { imgDir, fetchFn = fetch, del
     const slug = imgSlug(name);
     if (!slug || todo.has(slug)) continue;
     const file = path.join(imgDir, size, `${slug}.jpg`);
+    if (isNotFound(file, now())) {
+      res.requested++; res.notFound++; todo.set(slug, null);
+      continue;
+    }
     if (fs.existsSync(file) || inflight.has(file)) {
       res.requested++; res.cached++; todo.set(slug, null);
       continue;
@@ -117,7 +135,7 @@ export async function prefetchImages(names, size, { imgDir, fetchFn = fetch, del
       for (const job of batch) {
         const url = urls.get(imgSlug(job.front));
         if (url) ready.push({ job, url });
-        else { res.notFound++; job.d.resolve(null); }
+        else { res.notFound++; markNotFound(job.file, now(), notFoundTtl); job.d.resolve(null); }
       }
     } catch (e) {
       res.failed += batch.length;

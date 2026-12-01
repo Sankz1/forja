@@ -24,3 +24,15 @@ export function paths(dataDir) {
 export function ensureDirs(dataDir) {
   for (const d of Object.values(paths(dataDir))) fs.mkdirSync(d, { recursive: true });
 }
+
+// Arranque: si un refresco se interrumpió entre "current -> prev" y "out -> current"
+// (corte de luz, proceso matado), current/cards.json falta pero prev lo tiene: se restaura.
+export function recoverCurrent(dataDir, log = () => {}) {
+  const current = path.join(dataDir, 'current');
+  const prev = path.join(dataDir, 'prev');
+  if (fs.existsSync(path.join(current, 'cards.json')) || !fs.existsSync(path.join(prev, 'cards.json'))) return false;
+  fs.rmSync(current, { recursive: true, force: true });
+  fs.renameSync(prev, current);
+  log(`Datos restaurados: ${prev} -> ${current} (refresco interrumpido)`);
+  return true;
+}
