@@ -11,6 +11,7 @@ import './views/combos.js';
 import './views/mejoras.js';
 import './views/mana.js';
 import './views/manos.js';
+import './views/edhrec.js';
 import { installCardModal } from './ui/card-modal.js';
 
 const app = document.getElementById('app');
