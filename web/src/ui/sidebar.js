@@ -2,7 +2,8 @@
 // navegación, fecha de los datos y botón "Actualizar datos".
 // En ≤ 860 px se pliega en una barra superior con botón de menú (ver app.css).
 import E from '../engine.js';
-import { esc, cardImg, toast } from './common.js';
+import { esc, cardImg, toast, reloadToast } from './common.js';
+import { pageVersion } from '../data.js';
 
 const C = E.col;
 
@@ -89,11 +90,33 @@ function shortDate(s) {
   return m ? (+m[3]) + ' ' + MES[+m[2] - 1] + (+m[1] === new Date().getFullYear() ? '' : ' ' + m[1]) : '?';
 }
 let builtAtLoad = null, polling = null, lastStatus = {};
+const DAY = 864e5, POLL_MS = 5000, WATCH_MS = 120000;
 
+// Misma regla que needsRefresh del servidor: built ausente/ilegible o con > 24 h.
+export function dataIsOld(status, now = Date.now()) {
+  const t = Date.parse(status && status.built || '');
+  return Number.isNaN(t) || now - t > DAY;
+}
+
+// Un paso del sondeo. w = { builtAtLoad, lastRun, auto, seen, until }.
+// Devuelve 'wait' (seguir), 'quiet' (parar sin aviso), 'reload', 'error' o 'same'.
+export function pollStep(s, w, now = Date.now()) {
+  if (s.built && s.built !== w.builtAtLoad) return 'reload';
+  if (s.refreshing) { w.seen = true; return 'wait'; }
+  // un refresco empezó y acabó entre dos sondeos: lastRun cambió
+  if (!w.seen && s.lastRun && s.lastRun !== w.lastRun) w.seen = true;
+  if (!w.seen) return now < w.until ? 'wait' : 'quiet';
+  if (s.lastError) return 'error';
+  return w.auto ? 'quiet' : 'same';
+}
+
+// Al cargar: si hay un refresco en curso o los datos tienen > 24 h (el servidor lanza el
+// refresco 2 s después de arrancar, quizá tras cargar la página), se sondea cada 5 s hasta que
+// el refresco termine o pasen ~2 min sin que empiece.
 export function initDataStatus(status) {
-  builtAtLoad = status.built || null;
+  builtAtLoad = pageVersion() || status.built || null;   // versión de los datos que usa la página
   showStatus(status);
-  if (status.refreshing) poll();
+  if (status.refreshing || dataIsOld(status)) poll({ auto: true, lastRun: status.lastRun || null });
 }
 
 function showStatus(s) {
@@ -118,22 +141,28 @@ async function getStatus() {
 async function startRefresh() {
   let r;
   try { r = await fetch('/api/refresh', { method: 'POST' }); } catch { toast('No se pudo contactar con el servidor'); return; }
-  if (r.status === 409) { toast('Ya se está actualizando'); poll(); return; }
+  if (r.status === 409) { toast('Ya se está actualizando'); poll({ seen: true }); return; }
   if (!r.ok) { toast('Actualizar no está disponible ahora'); return; }
   showStatus({ ...(await getStatus().catch(() => lastStatus)), refreshing: true });   // si falla, conserva la fecha mostrada
-  poll();
+  poll({ seen: true });
 }
 
-function poll() {
-  if (polling) return;
-  polling = setInterval(async () => {
+function poll({ auto = false, seen = false, lastRun = lastStatus.lastRun || null } = {}) {
+  if (polling) {   // pulsar "Actualizar" durante el sondeo automático: avisar del resultado
+    if (!auto) Object.assign(polling.w, { auto: false, seen: true });
+    return;
+  }
+  const w = { builtAtLoad, lastRun, auto, seen, until: Date.now() + WATCH_MS };
+  const id = setInterval(async () => {
     let s;
     try { s = await getStatus(); } catch { return; }   // servidor ocupado: se reintenta en 5 s
     showStatus(s);
-    if (s.refreshing) return;
-    clearInterval(polling); polling = null;
-    if (s.built && s.built !== builtAtLoad) toast('Datos actualizados — recarga para usarlos', { action: { label: 'Recargar', onClick: () => location.reload() } });
-    else if (s.lastError) toast('No se pudo actualizar: ' + s.lastError, { ms: 6000 });
-    else toast('Los datos ya estaban al día');
-  }, 5000);
+    const step = pollStep(s, w);
+    if (step === 'wait') return;
+    clearInterval(id); polling = null;
+    if (step === 'reload') reloadToast();
+    else if (step === 'error') toast('No se pudo actualizar: ' + s.lastError, { ms: 6000 });
+    else if (step === 'same') toast('Los datos ya estaban al día');
+  }, POLL_MS);
+  polling = { id, w };
 }
