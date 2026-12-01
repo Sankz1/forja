@@ -5,6 +5,7 @@ import express from 'express';
 import compression from 'compression';
 import { paths } from './config.js';
 import { validSlug, getEdhrec } from './edhrec.js';
+import { imgSlug, getImage, SIZES } from './images.js';
 
 const WEB_DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 
@@ -30,6 +31,21 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch 
     try {
       const doc = await getEdhrec(req.params.slug, bracket, { cacheDir: p.edhrec, fetchFn });
       res.status(doc.missing ? 404 : 200).json(doc);
+    } catch (e) {
+      res.status(502).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/img', async (req, res) => {
+    const { name, size } = req.query;
+    if (typeof name !== 'string' || !imgSlug(name) || !SIZES.includes(size)) {
+      return res.status(400).json({ error: 'name o size invalido' });
+    }
+    try {
+      const file = await getImage(name, size, { imgDir: p.img, fetchFn });
+      if (!file) return res.status(404).json({ error: 'sin imagen' });
+      res.set('Cache-Control', 'max-age=31536000, immutable');
+      res.type('image/jpeg').sendFile(path.resolve(file));
     } catch (e) {
       res.status(502).json({ error: e.message });
     }

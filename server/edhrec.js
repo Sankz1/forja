@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const PAGES = ['exhibition', 'core', 'upgraded', 'optimized', 'cedh'];
 const BASE = 'https://json.edhrec.com/pages/commanders';
@@ -40,7 +41,7 @@ function readCache(file) {
 
 function writeCache(file, doc) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(doc));
   fs.renameSync(tmp, file);
 }
