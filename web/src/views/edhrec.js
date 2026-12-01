@@ -11,6 +11,20 @@ const inflight = new Set();   // claves que se están pidiendo
 let peek = null;              // bracket de EDHREC que se mira sin cambiar el de la app
 let peekFor = '';             // bracket de la app + comandante con los que se fijó peek
 let showAll = false;
+let shownKey = '';           // clave de la que depende showAll
+const ERR_TTL = 30000;        // un error se reintenta solo pasado este tiempo
+const TIMEOUT = () => window.__edhTimeout || 15000;
+
+function getEntry(key) {
+  const e = cache.get(key);
+  if (e && e.error && Date.now() - e.at > ERR_TTL) { cache.delete(key); return undefined; }
+  return e;
+}
+// edhrecCompare una vez por (entrada, lista, presupuesto): render y bind comparten el resultado
+function compare(e, state, E) {
+  if (!e.cmp || e.cmpRep !== state.rep || e.cmpBudget !== state.budget) { e.cmp = E.edhrecCompare(state.rep, e.doc, { budget: state.budget }); e.cmpRep = state.rep; e.cmpBudget = state.budget; }
+  return e.cmp;
+}
 
 const dateOf = s => String(s || '').slice(0, 10);
 
@@ -20,7 +34,9 @@ function ctx(state, E) {
   const slug = E.edhrecSlug(r.cmds);
   if (peekFor !== slug + state.bracket) { peek = null; peekFor = slug + state.bracket; }
   const b = peek || state.bracket;
-  return { b, slug, key: slug + '~b' + b, name: r.cmds.map(i => E.cards[i][E.col.N]).join(' + ') };
+  const key = slug + '~b' + b;
+  if (shownKey !== key) { showAll = false; shownKey = key; }
+  return { b, slug, key, name: r.cmds.map(i => E.cards[i][E.col.N]).join(' + ') };
 }
 
 const chips = (b, app) => '<div class="filt edh-br" role="group" aria-label="Bracket de EDHREC">' +
@@ -45,12 +61,12 @@ function missTile(x, state, E) {
 function render(state, E) {
   const c = ctx(state, E);
   if (!c) return '<div class="empty">Elige un comandante para comparar con EDHREC.</div>';
-  const e = cache.get(c.key), app = state.bracket;
+  const e = getEntry(c.key), app = state.bracket;
   if (!e) return head(c, null, app) + skeleton();
   if (e.missing) return head(c, null, app) + '<div class="empty">EDHREC aún no tiene datos de ' + esc(c.name) + '.</div>';
   if (e.error) return head(c, null, app) + '<div class="empty edh-err">EDHREC no responde y no hay datos guardados.<br><button class="btn small" type="button" id="edhretry">Reintentar</button></div>';
 
-  const d = e.doc, cmp = E.edhrecCompare(state.rep, d, { budget: state.budget });
+  const d = e.doc, cmp = compare(e, state, E);
   const pctOv = cmp.nonBasic ? Math.round(cmp.overlap / cmp.nonBasic * 100) : 0;
   const kpi = (v, l, s) => '<div class="kpi"><span class="kl">' + l + '</span><b>' + v + '</b><span class="ks">' + s + '</span></div>';
   const notices = (d.stale ? '<div class="warnbox">Datos guardados del ' + esc(dateOf(d.fetched)) + ', EDHREC no responde.</div>' : '') +
@@ -76,16 +92,17 @@ function render(state, E) {
 
 // La respuesta se guarda siempre (aunque el usuario ya haya cambiado de vista) y solo
 // repinta si la clave pedida sigue siendo la visible y la vista no se abortó.
-function load(c, state, E, signal) {
+function load(c, state, E) {
   if (inflight.has(c.key)) return;
   inflight.add(c.key);
   const done = entry => {
+    if (entry.error) entry.at = Date.now();
     inflight.delete(c.key);
     cache.set(c.key, entry);
     const now = location.hash === '#edhrec' ? ctx(state, E) : null;
     if (now && now.key === c.key) renderView();
   };
-  fetch('/api/edhrec/' + encodeURIComponent(c.slug) + '/' + c.b)
+  fetch('/api/edhrec/' + encodeURIComponent(c.slug) + '/' + c.b, { signal: AbortSignal.timeout(TIMEOUT()) })
     .then(async r => {
       if (r.status === 404) return done({ missing: true });
       if (!r.ok) return done({ error: true });
@@ -97,15 +114,15 @@ function load(c, state, E, signal) {
 
 function bind(root, state, E, { signal }) {
   const c = ctx(state, E); if (!c) return;
-  const e = cache.get(c.key);
-  if (!e) { load(c, state, E, signal); return; }
-  if (e.doc) {
-    const cmp = E.edhrecCompare(state.rep, e.doc, { budget: state.budget });
+  const e = getEntry(c.key);
+  if (!e) load(c, state, E);
+  if (e && e.doc) {
+    const cmp = compare(e, state, E);
     prefetchImgs([...cmp.missing.slice(0, showAll ? 200 : TOP).map(x => x.i), ...cmp.rare.slice(0, 12)], 'small');
   }
   root.addEventListener('click', ev => {
     const t = ev.target.closest('button'); if (!t) return;
-    if (t.dataset.eb) { const n = +t.dataset.eb; peek = n === state.bracket ? null : n; showAll = false; renderView(); }
+    if (t.dataset.eb) { const n = +t.dataset.eb; peek = n === state.bracket ? null : n; renderView(); }
     else if (t.id === 'edhmore') { showAll = !showAll; renderView(); }
     else if (t.id === 'edhretry') { cache.delete(c.key); renderView(); }
   }, { signal });
