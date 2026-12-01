@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/**/*.test.js\"",
     "start": "node server/index.js",
     "dev": "vite --config web/vite.config.js",
     "build": "vite build --config web/vite.config.js",
