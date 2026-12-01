@@ -88,7 +88,7 @@ function shortDate(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
   return m ? (+m[3]) + ' ' + MES[+m[2] - 1] + (+m[1] === new Date().getFullYear() ? '' : ' ' + m[1]) : '?';
 }
-let builtAtLoad = null, polling = null;
+let builtAtLoad = null, polling = null, lastStatus = {};
 
 export function initDataStatus(status) {
   builtAtLoad = status.built || null;
@@ -97,6 +97,7 @@ export function initDataStatus(status) {
 }
 
 function showStatus(s) {
+  lastStatus = s;
   const line = document.getElementById('dataLine'), btn = document.getElementById('refreshBtn');
   line.innerHTML = '<span>Datos: Scryfall ' + esc(shortDate(s.scryfall)) + '</span> · <span>Spellbook ' + esc(shortDate(s.spellbook)) + '</span>';
   const built = Date.parse(s.built || s.scryfall || '');
@@ -119,7 +120,7 @@ async function startRefresh() {
   try { r = await fetch('/api/refresh', { method: 'POST' }); } catch { toast('No se pudo contactar con el servidor'); return; }
   if (r.status === 409) { toast('Ya se está actualizando'); poll(); return; }
   if (!r.ok) { toast('Actualizar no está disponible ahora'); return; }
-  showStatus({ ...(await getStatus().catch(() => ({}))), refreshing: true });
+  showStatus({ ...(await getStatus().catch(() => lastStatus)), refreshing: true });   // si falla, conserva la fecha mostrada
   poll();
 }
 

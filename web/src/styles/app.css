@@ -257,6 +257,8 @@ body.docked .toast { bottom: 96px; }
   .mhead { margin-bottom: 18px; }
   .dock { left: 0; padding: 10px 16px; }
   .dock .btn { min-height: 44px; }
+  .tg, .chip, .tbtn { min-height: 44px; }
+  .tg { min-width: 44px; }
   .checks summary { padding: 12px 16px; gap: 12px; }
   .cl { padding: 0 12px 14px; }
   .ph, .pb { padding-left: 16px; padding-right: 16px; }

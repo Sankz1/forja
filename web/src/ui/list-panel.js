@@ -56,7 +56,8 @@ function update(root, state) {
   root.querySelector('#rules').innerHTML = checksHtml(state.rep);
 }
 
-function bind(root, state, E) {
+function bind(root, state, E, { signal }) {
+  const on = { signal };
   const $ = s => root.querySelector(s);
   const ta = $('#deck');
   let saveT;
@@ -64,7 +65,7 @@ function bind(root, state, E) {
     state.deckText = ta.value;
     if (state.sample) { state.sample = false; const n = $('#samplenote'); if (n) n.remove(); }
     clearTimeout(saveT); saveT = setTimeout(() => store.set('deck', state.deckText), 400);
-  });
+  }, on);
 
   // Comandante escrito a mano (portado de cmdChanged/readCmdInputs del original)
   let lastCmdVals = state.cmdVals.join('|');
@@ -89,8 +90,8 @@ function bind(root, state, E) {
     run();
     lastCmdVals = state.cmdVals.join('|');
   };
-  $('#cmd').addEventListener('change', cmdChanged);
-  $('#cmd2').addEventListener('change', cmdChanged);
+  $('#cmd').addEventListener('change', cmdChanged, on);
+  $('#cmd2').addEventListener('change', cmdChanged, on);
 
   const budgetChanged = () => {
     const nb = Math.max(0, +$('#budget').value || 0), nt = Math.max(0, +$('#total').value || 0), ns = $('#src').value;
@@ -102,7 +103,7 @@ function bind(root, state, E) {
     if (srcChanged) $('#rules').innerHTML = checksHtml(state.rep);   // precios de las filas
   };
   let budgetT;
-  ['#budget', '#total', '#src'].forEach(id => { $(id).addEventListener('change', budgetChanged); $(id).addEventListener('input', () => { clearTimeout(budgetT); budgetT = setTimeout(budgetChanged, 450); }); });
+  ['#budget', '#total', '#src'].forEach(id => { $(id).addEventListener('change', budgetChanged, on); $(id).addEventListener('input', () => { clearTimeout(budgetT); budgetT = setTimeout(budgetChanged, 450); }, on); });
 
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
@@ -114,7 +115,7 @@ function bind(root, state, E) {
       el.value = E.cards[+t.dataset.cmdfix][E.col.N];
       cmdChanged();
     }
-  });
+  }, on);
 }
 
 registerView('lista', { render, update, bind });

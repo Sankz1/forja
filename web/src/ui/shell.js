@@ -5,7 +5,10 @@
      import { registerView } from './shell.js';
      registerView('resumen', {
        render(state, E) -> string   // HTML de la vista; se pinta en #view. Siempre hay state.rep.
-       bind?(root, state, E)        // opcional: tras pintar, engancha eventos sobre root (#view).
+       bind?(root, state, E, { signal })  // opcional: tras pintar, engancha eventos sobre root (#view).
+                                    // Pasa SIEMPRE { signal } a addEventListener: el router lo aborta
+                                    // antes de cada repintado, así #view (que persiste) no acumula
+                                    // manejadores de pintados anteriores.
        update?(root, state, E)      // opcional: si la vista ya está montada y cambia el análisis
                                     // (run(), aplicar, bracket…), se llama en vez de volver a pintar
                                     // (útil para no perder foco/cursor, como en la Lista).
@@ -25,6 +28,7 @@ const C = E.col;
 const VIEWS = {};
 const NAMES = NAV.map(n => n[0]);
 let mounted = null;   // nombre de la vista pintada en #view
+let viewAbort = null; // AbortController de los manejadores de la vista montada
 
 export function registerView(name, view) { VIEWS[name] = view; }
 export function currentView() { const h = location.hash.slice(1); return NAMES.includes(h) ? h : 'mazo'; }
@@ -33,10 +37,12 @@ export function renderView() {
   if (!state.rep) return;
   const v = currentView(), root = $('#view'), view = VIEWS[v];
   setNavCurrent(v);
+  if (viewAbort) viewAbort.abort();   // quita los manejadores del pintado anterior
+  viewAbort = new AbortController();
   root.innerHTML = view ? view.render(state, E) : '<div class="empty">Vista en construcción</div>';
   root.dataset.view = v;
   mounted = v;
-  if (view && view.bind) view.bind(root, state, E);
+  if (view && view.bind) view.bind(root, state, E, { signal: viewAbort.signal });
 }
 function refreshView() {
   const v = currentView(), view = VIEWS[v];
@@ -45,7 +51,7 @@ function refreshView() {
 }
 
 // ---------- análisis (portado de ART/app.js:85-115) ----------
-// opts.anim: sello animado y toast (como run(true) del original).
+// opts.anim: sello animado y toast (como run(true) del original); opts.quiet: sin toast (arranque).
 export function run(opts = {}) {
   const text = state.deckText;
   store.set('deck', text);
@@ -77,7 +83,7 @@ export function run(opts = {}) {
   renderVerdict(opts.anim);
   refreshView();
   renderDock();
-  if (opts.anim) toast('Análisis actualizado');
+  if (opts.anim && !opts.quiet) toast('Análisis actualizado');
 }
 
 // Precio del mazo en centavos (ignora cartas sin precio)
@@ -201,5 +207,5 @@ export function mountShell(root, { status = {} } = {}) {
   });
   window.addEventListener('hashchange', () => { renderView(); window.scrollTo(0, 0); });
 
-  run({ anim: true });
+  run({ anim: true, quiet: true });
 }
