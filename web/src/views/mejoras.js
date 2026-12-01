@@ -92,7 +92,14 @@ const sec = (title, sub, inner, cls) => '<section class="panel' + (cls ? ' ' + c
 function render(state, E) {
   const r = state.rep, C = E.col, opts = { budget: state.budget };
   const row = cardRow;
-  let html = selectorHtml(state, E) + planHtml(state, E, row);
+  // qué sinergia está usando el motor para cortar y añadir
+  const nRed = r.main.filter(i => E.cards[i][C.ROLES] & E.R.reducer).length;
+  const synBits = [];
+  if (r.tribe && r.tribe.types.length) synBits.push('tribu ' + r.tribe.types.map(esc).join(' y ') + ' (' + r.tribe.n + ' cartas)');
+  if (nRed) synBits.push(nRed + ' reductor' + (nRed > 1 ? 'es' : '') + ' de coste');
+  if (r.synergy) synBits.push('cartas más jugadas con ' + esc(r.synCtx.cmdName) + ' en EDHREC');
+  const synLine = synBits.length ? '<p class="note synline"><b>Sinergia detectada:</b> ' + synBits.join(' · ') + '. Estas cartas no se proponen como corte y pesan más al sugerir.</p>' : '';
+  let html = synLine + selectorHtml(state, E) + planHtml(state, E, row);
   // 1. Game Changers
   const g = E.gcAdvice(r, opts);
   if (g.mode === 'cut') {

@@ -44,12 +44,15 @@ export async function loadThemes(state, E, { onChange } = {}) {
   const slug = slugOf(E, state.rep && state.rep.cmds);
   if (!slug) { state.themes = { slug: '', status: 'none', list: [] }; if (onChange) onChange(); return; }
   state.themes = { slug, status: 'loading', list: [] };
+  if (state.cmdSyn && state.cmdSyn.slug !== slug) state.cmdSyn = null;
   let doc;
   try { const d = await getCommander(slug, state.bracket); doc = d.missing ? null : d; } catch { doc = undefined; }
   if (!state.themes || state.themes.slug !== slug) return;
   const all = doc && Array.isArray(doc.themes) ? doc.themes.filter(t => t && t.slug).slice().sort((a, b) => b.count - a.count) : [];
   const list = all.slice(0, MAX_THEMES);
   state.themes = { slug, status: doc === undefined ? 'error' : list.length ? 'ok' : 'none', list };
+  // sinergia con el comandante (cartas más jugadas en su página de EDHREC): ajusta cortes y adiciones sin elegir tema
+  state.cmdSyn = doc && Array.isArray(doc.cards) && doc.cards.length ? { slug, score: E.themeScore(doc) } : null;
   const gp = state.gameplan;
   if (gp && gp.kind === 'theme' && !gp.score && state.themes.status === 'error' && state.gameplanSlug === slug) {
     state.gameplan = { ...gp, error: true };   // sin EDHREC: el tema guardado se conserva pero no ajusta nada
@@ -76,4 +79,6 @@ export async function setPlan(state, E, sel, { onChange } = {}) {
 }
 
 // El análisis actual se hizo con otro plan (p. ej. el tema llegó mientras se veía otra vista)
-export const planStale = state => !!state.rep && state.rep.plan !== (state.gameplan || null);
+// Sinergia del comandante que corresponde a estos comandantes (o null)
+export const synergyFor = (state, E, cmds) => (state.cmdSyn && cmds && cmds.length && state.cmdSyn.slug === E.edhrecSlug(cmds) ? state.cmdSyn.score : null);
+export const planStale = state => !!state.rep && (state.rep.plan !== (state.gameplan || null) || (state.rep.synergy || null) !== (state.cmdSyn ? state.cmdSyn.score : null));

@@ -1,13 +1,13 @@
 // Base de cartas sintética para probar el motor sin datos reales.
-// Columnas: [N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK]
+// Columnas: [N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK, SUB, REF]
 const T = { creature: 1, land: 2, artifact: 4, sorcery: 32, legendary: 256, basic: 512, canCmd: 1024 };
-const R = { ramp: 1, draw: 2, removal: 4, wipe: 8, protection: 32, recursion: 64 };
+const R = { ramp: 1, draw: 2, removal: 4, wipe: 8, protection: 32, recursion: 64, reducer: 1024 };
 const G = 16, U = 2;
 
 export function makeDb() {
   const cards = [];
-  const add = (name, mv, tb, roles, { rank = 5000, price = 100, ci = G, flags = 0, prod = 0 } = {}) => {
-    cards.push([name, mv, tb, ci, '00001', rank, flags, roles, price, prod, '', -1]);
+  const add = (name, mv, tb, roles, { rank = 5000, price = 100, ci = G, flags = 0, prod = 0, sub = '', ref = '' } = {}) => {
+    cards.push([name, mv, tb, ci, '00001', rank, flags, roles, price, prod, '', -1, sub, ref]);
     return cards.length - 1;
   };
   add('Verde Comandante', 4, T.creature | T.legendary | T.canCmd, 0, { rank: 100 });
@@ -37,6 +37,14 @@ export function makeDb() {
   add('Tema Azul', 3, T.creature, 0, { rank: 4101, ci: U });
   add('Tema Prohibida', 3, T.creature, 0, { rank: 4102, flags: 2 });
   add('Tema GC', 3, T.creature, 0, { rank: 4103, flags: 1 });
+  // Mazo tribal de dragones (deckDragon): el comandante nombra a los dragones
+  add('Dragon Comandante', 5, T.creature | T.legendary | T.canCmd, 0, { rank: 90, sub: 'Dragon', ref: 'Dragon' });
+  for (let k = 0; k < 14; k++) add('Dragon Mazo ' + k, 6, T.creature, 0, { rank: 13000 + k, sub: 'Dragon' });
+  add('Reductor Dragon', 2, T.creature, R.reducer, { rank: 12500, sub: 'Human', ref: 'Dragon' });
+  add('Reductor General', 3, T.artifact, R.reducer, { rank: 12600, ref: '@creature' });
+  add('Reductor Incoloro', 2, T.artifact, R.reducer, { rank: 12650, ref: '@colorless' });
+  add('Apoyo Dragon', 3, 8, 0, { rank: 12700, ref: 'Dragon' });
+  add('Robo Dragon', 2, T.creature, R.draw, { rank: 3500, sub: 'Dragon' });
   return { cards: { cards, scryfall: 'test', spellbook: 'test' }, combos: { combos: [], features: [] } };
 }
 
@@ -46,4 +54,14 @@ export function deckText() {
   const lines = ['Commander', '1 Verde Comandante', '', 'Deck', '36 Forest'];
   names.forEach((b, j) => { for (let k = 0; k < n[j]; k++) lines.push('1 ' + b + ' ' + k); });
   return lines.join('\n');
+}
+
+// 100 cartas: comandante dragón, 14 dragones, reductores, apoyo y relleno genérico
+export function deckDragon() {
+  const lines = ['Commander', '1 Dragon Comandante', '', 'Deck', '36 Forest'];
+  for (let k = 0; k < 14; k++) lines.push('1 Dragon Mazo ' + k);
+  ['Reductor Dragon', 'Reductor General', 'Apoyo Dragon'].forEach(n => lines.push('1 ' + n));
+  const fill = [['Rampa Mazo', 10], ['Robo Mazo', 10], ['Remocion Mazo', 8], ['Barrido Mazo', 3], ['Proteccion Mazo', 5], ['Recursion Mazo', 3], ['Relleno Mazo', 7]];
+  fill.forEach(([b, n]) => { for (let k = 0; k < n; k++) lines.push('1 ' + b + ' ' + k); });
+  return lines.join(String.fromCharCode(10));
 }

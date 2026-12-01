@@ -8,10 +8,11 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamArray } from 'stream-json/streamers/stream-array.js';
 import { streamValues } from 'stream-json/streamers/stream-values.js';
 import { classify, CI, TYPEB, MLD_FP, py } from './classify.js';
+import { subtypesOf, typeRefs, reducerScope } from './typal.js';
 import { SHARDS, shardOf } from '../../shared/combo-shard.js';
 
 const SKIP_LAYOUT = new Set(['token', 'double_faced_token', 'emblem', 'art_series', 'planar', 'scheme', 'vanguard', 'augment', 'host', 'reversible_card']);
-const TAG_BITS = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512 };
+const TAG_BITS = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512, reducer: 1024 };
 const PARTNER_RX = py(String.raw`\bPartner\b|Friends forever|Choose a Background|Doctor.s companion`);
 const PIP_RX = Object.fromEntries([...'WUBRG'].map(col => [col, new RegExp(`\\{[^}]*${col}[^}]*\\}`, 'g')]));
 
@@ -75,7 +76,8 @@ async function loadTagger(tagsPath, log) {
     recursion: oracles(desc('recursion')),
     tutor: oracles(minus(desc('tutor'), landtut)),
     mld: oracles(desc('mass-land-denial')),
-    extra: oracles(desc('extra-turn'))
+    extra: oracles(desc('extra-turn')),
+    reducer: oracles(desc('cost-reducer'))
   };
   const tagged = union(...tags.map(t => oracles([t.id])));
   const tagRole = new Map();
@@ -135,7 +137,7 @@ async function readCards(oraclePath, tagger, ck) {
     let roles = classify(c, frontTl, txt);
     const oid = c.oracle_id;
     if (tagger.tagged.has(oid)) {
-      const keep = roles & (256 | 512); // MLD y turnos extra: unión regex+tagger
+      const keep = roles & (256 | 512 | 1024); // MLD, turnos extra y reductores: unión regex+tagger
       const rxRoles = roles;
       roles = (tagger.tagRole.get(oid) ?? 0) | keep | (rxRoles & 2);
       if (frontTl.includes('Land')) roles &= ~1;
@@ -154,7 +156,7 @@ async function readCards(oraclePath, tagger, ck) {
     const ckp = ck.prices.get(c.name.split(' // ')[0].toLowerCase());
     const ckc = ckp ? pyRound(ckp[0] * 100) : -1;
     byOracle.set(c.oracle_id, cards.length);
-    cards.push([c.name, Math.trunc(mv), tb, ci, pips, rank, flags, roles, price, prod, cost, ckc]);
+    cards.push([c.name, Math.trunc(mv), tb, ci, pips, rank, flags, roles, price, prod, cost, ckc, subtypesOf(tl, txt), '']);
     const f0 = nonEmpty(c.card_faces) ? c.card_faces[0] : {};
     const src = c.power != null || c.loyalty != null ? c : f0;
     let pt = '';
@@ -164,6 +166,11 @@ async function readCards(oraclePath, tagger, ck) {
     const colors = nonEmpty(c.colors) ? c.colors : nonEmpty(f0.colors) ? f0.colors : [];
     texts.push([tl, txt, pt, (c.rarity || 'c')[0], colors.join('')]);
   }
+  // Segunda pasada: tipos de criatura que nombra cada texto (necesita conocer todos los tipos)
+  const allTypes = new Set();
+  for (const c of cards) if (c[12] && c[12] !== '*') for (const ty of c[12].split(' ')) allTypes.add(ty);
+  // + alcance del reductor de coste ('@creature', '@colorless'…) si lo es
+  cards.forEach((c, k) => { c[13] = [typeRefs(texts[k][1], c[0], allTypes), c[7] & 1024 ? reducerScope(texts[k][1]) : ''].filter(Boolean).join(' '); });
   return { cards, texts, byOracle };
 }
 

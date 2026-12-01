@@ -1,7 +1,7 @@
 /* Motor del optimizador: parseo, análisis Bracket, combos y sugerencias.
    Datos: cards.json (Scryfall oracle cards) y combos.json (Commander Spellbook). */
   // Índices de columnas de cards.json
-  const N = 0, MV = 1, TB = 2, CI = 3, PIPS = 4, RANK = 5, FLAGS = 6, ROLES = 7, PRICE = 8, PROD = 9, COST = 10, CK = 11;
+  const N = 0, MV = 1, TB = 2, CI = 3, PIPS = 4, RANK = 5, FLAGS = 6, ROLES = 7, PRICE = 8, PROD = 9, COST = 10, CK = 11, SUB = 12, REF = 13;
   let priceSrc = 'min';
   // Precio en centavos según la fuente elegida; -1 si no hay dato
   function priceOf(i) {
@@ -12,7 +12,7 @@
   }
   const affordable = (i, perCard, left) => { const p = priceOf(i); if (!perCard && left === undefined) return true; if (p < 0) return false; if (perCard && p > perCard * 100) return false; if (left !== undefined && left !== Infinity && p > left) return false; return true; };
   const T = { creature: 1, land: 2, artifact: 4, enchantment: 8, instant: 16, sorcery: 32, planeswalker: 64, battle: 128, legendary: 256, basic: 512, canCmd: 1024, partner: 2048, background: 4096 };
-  const R = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512 };
+  const R = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512, reducer: 1024 };
   const COLORS = ['W', 'U', 'B', 'R', 'G'];
   const ROLE_INFO = [
     { k: 'land', label: 'Tierras', min: 35, max: 38 },
@@ -149,6 +149,45 @@
   const ciOf = idxs => idxs.reduce((a, i) => a | cards[i][CI], 0);
   const subset = (a, b) => (a & ~b) === 0;
   const has = (i, r) => (cards[i][ROLES] & r) !== 0;
+  // Sinergia automática: tipos de criatura (SUB = los suyos, "*" = cambiaformas; REF = los que nombra su texto)
+  const words = s => (s ? String(s).split(' ') : []);
+  const subOf = i => words(cards[i][SUB]);
+  const refOf = i => words(cards[i][REF]).filter(w => w[0] !== '@');          // tipos de criatura que nombra
+  const scopeOf = i => (words(cards[i][REF]).find(w => w[0] === '@') || '');   // alcance del reductor
+  const SCOPE_ES = { '@creature': 'criaturas', '@colorless': 'incoloros', '@artifact': 'artefactos', '@instant': 'instantáneos y conjuros', '@noncreature': 'no criaturas', '@any': 'todo' };
+  const isMember = (i, t) => { const su = subOf(i); return su.includes(t) || (su[0] === '*' && (cards[i][TB] & T.creature) !== 0); };
+  // Tribu del mazo: los tipos que nombra el comandante y lleva el mazo (≥ 5), o el tipo de 12+ criaturas
+  function tribeOf(cmds, main, qty) {
+    const cnt = t => main.reduce((a, i) => a + (isMember(i, t) ? qty.get(i) : 0), 0);
+    let types = [...new Set(cmds.flatMap(refOf))].map(t => [t, cnt(t)]).filter(x => x[1] >= 5);
+    let src = 'comandante';
+    if (!types.length) {
+      const all = new Map();
+      main.forEach(i => subOf(i).forEach(t => { if (t !== '*') all.set(t, (all.get(t) || 0) + qty.get(i)); }));
+      types = [...all.keys()].map(t => [t, cnt(t)]).filter(x => x[1] >= 12);
+      src = 'mazo';
+    }
+    types.sort((a, b) => b[1] - a[1]);
+    types = types.slice(0, 2);
+    return { types: types.map(x => x[0]), n: types.length ? types[0][1] : 0, src: types.length ? src : '' };
+  }
+  // Sinergia de una carta con el mazo, 0–1, con el motivo legible
+  function synOf(ctx, i) {
+    let s = 0, why = '';
+    const up = (v, w) => { if (v > s) { s = v; why = w; } };
+    const refs = refOf(i);
+    for (const t of ctx.tribe.types) {
+      if (isMember(i, t)) up(0.6, 'sinergia: ' + t);
+      if (refs.includes(t)) up(has(i, R.reducer) ? 0.9 : 0.8, has(i, R.reducer) ? 'reductor de coste (' + t + ')' : 'apoya a ' + t);
+    }
+    // reductor general: vale si el mazo tiene bastantes hechizos de su alcance (12+)
+    if (has(i, R.reducer)) { const sc = scopeOf(i); if (sc && (ctx.scope[sc] || 0) >= 12) up(0.65, 'reductor de coste (' + SCOPE_ES[sc] + ')'); else up(0.4, 'reductor de coste poco útil aquí'); }
+    if (ctx.synergy) {
+      const v = ctx.synergy.get(i) || 0, inc = (ctx.synergy.incl && ctx.synergy.incl.get(i)) || 0;
+      up(v, inc >= 0.4 ? 'en ' + Math.round(inc * 100) + '% de los mazos de ' + ctx.cmdName : 'jugada con ' + ctx.cmdName);
+    }
+    return { s, why };
+  }
   const isLand = i => (cards[i][TB] & T.land) !== 0;
   const isGC = i => (cards[i][FLAGS] & 1) !== 0;
   const isBanned = i => (cards[i][FLAGS] & 2) !== 0;
@@ -194,12 +233,18 @@
     // Roles
     const roles = {};
     rangesFor(opts.plan).forEach(r => {
-      const pred = r.k === 'land' ? isLand : r.k === 'protection' ? (i => has(i, R.protection) || has(i, R.counter)) : (i => !isLand(i) && has(i, R[r.k]));
+      const pred = r.k === 'land' ? isLand : r.k === 'protection' ? (i => has(i, R.protection) || has(i, R.counter)) : r.k === 'ramp' ? (i => !isLand(i) && (has(i, R.ramp) || has(i, R.reducer))) : (i => !isLand(i) && has(i, R[r.k]));
       const list = main.filter(pred);
       const n = count(pred);
       roles[r.k] = { ...r, n, list, st: n < r.min ? 'low' : n > r.max ? 'high' : 'ok' };
     });
     const nonland = main.filter(i => !isLand(i));
+    const tribe = tribeOf(cmds, main, qty);
+    const nl = main.filter(i => !isLand(i)), cq = pred => nl.reduce((a, i) => a + (pred(cards[i]) ? qty.get(i) : 0), 0);
+    const scope = { '@creature': cq(c => c[TB] & T.creature), '@colorless': cq(c => !c[CI]), '@artifact': cq(c => c[TB] & T.artifact), '@instant': cq(c => c[TB] & (T.instant | T.sorcery)), '@noncreature': cq(c => !(c[TB] & T.creature)), '@any': cq(() => true) };
+    const synCtx = { scope, tribe, synergy: opts.synergy || null, cmdName: cmds.length ? cards[cmds[0]][N].split(',')[0] : 'tu comandante' };
+    const syn = new Map();
+    main.forEach(i => { const x = synOf(synCtx, i); if (x.s > 0) syn.set(i, x); });
     const nlCount = count(i => !isLand(i));
     const avgMV = nlCount ? nonland.reduce((a, i) => a + cards[i][MV] * qty.get(i), 0) / nlCount : 0;
     const curve = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -219,7 +264,7 @@
     const pipTotal = pips.reduce((a, b) => a + b, 0) || 1;
     // Tierras: un solo criterio por mazo. La recomendación sale de la curva y la rampa, y el rango
     // del medidor (Resumen, Mejoras, pros/contras) es esa recomendación ±1, no un 35–38 fijo.
-    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, roles.ramp.n - 10) * 0.5) + ((goalOf(opts.plan) || {}).landDelta || 0)));
+    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, count(i => !isLand(i) && has(i, R.ramp)) - 10) * 0.5) + ((goalOf(opts.plan) || {}).landDelta || 0)));
     { const L = roles.land; L.min = landRec - 1; L.max = landRec + 1; L.st = L.n < L.min ? 'low' : L.n > L.max ? 'high' : 'ok'; }
     const landsN = roles.land.n;
     const mana = COLORS.map((c, k) => {
@@ -278,7 +323,7 @@
     if (gcs.length || included.some(c => c.infinite || c.win) || avgMV < 2.6) est = 3;
     if (gcs.length > 3 || mld.length || twoEarly.length) est = 4;
 
-    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax, plan: opts.plan || null };
+    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax, plan: opts.plan || null, tribe, syn, synCtx, synergy: opts.synergy || null };
   }
 
   // Puntuación de corte: alta = mejor candidato a salir
@@ -293,6 +338,8 @@
     if (rep.almost.some(co => co.cards.includes(i))) s -= 10;
     if (isGC(i) && rep.gcs.length > rep.gcMax) s += 30;
     if (has(i, R.mld) && rep.bracket <= 3) s += 60;
+    const sy = rep.syn && rep.syn.get(i);
+    if (sy) s -= sy.s * 60;
     const th = themeOf(rep.plan);
     if (th) { const ts = th.score.get(i) || 0; s -= ts * 60; if (!ts && !isLand(i) && !roleBits) s += 10; }
     return s;
@@ -308,13 +355,16 @@
   }
   function cutCandidates(rep, n) {
     const th = themeOf(rep.plan);
-    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic) && !protectedByGoal(rep, i))
+    const hard = i => (has(i, R.mld) && rep.bracket <= 3) || (isGC(i) && rep.gcs.length > rep.gcMax);
+    const synS = i => (rep.syn && rep.syn.get(i) ? rep.syn.get(i).s : 0);
+    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic) && !protectedByGoal(rep, i) && (synS(i) < 0.6 || hard(i)))
       .map(i => {
         const c = cards[i], why = [];
         if (has(i, R.mld) && rep.bracket <= 3) why.push('MLD: prohibido en B3');
         if (isGC(i) && rep.gcs.length > rep.gcMax) why.push('Game Changer de sobra');
         if (c[MV] >= 6) why.push(`VM ${c[MV]}`);
-        if (!(c[ROLES] & 255)) why.push('sin rol de soporte');
+        if (!(c[ROLES] & (255 | R.reducer)) && !synS(i)) why.push('sin rol de soporte');
+        if (synS(i)) why.push('poca sinergia (' + rep.syn.get(i).why + ')');
         if (c[RANK] > 12000) why.push('muy poco jugada en EDHREC');
         if (th && !th.score.get(i)) why.push('fuera del tema ' + th.name);
         if (!why.length) why.push(c[RANK] < 999999 ? `rango EDHREC #${c[RANK]}` : 'sin datos de uso');
@@ -334,7 +384,12 @@
       const c = cards[i];
       if (rep.inDeck.has(i) || (c[FLAGS] & 2) || !subset(c[CI], rep.ci)) continue;
       if (roleKey === 'land') { if (!(c[TB] & T.land) || (c[TB] & T.basic)) continue; if (!c[PROD] || (c[PROD] & 31 & rep.ci) === 0) continue; }
-      else { if (c[TB] & T.land) continue; if (!(c[ROLES] & bit)) continue; }
+      else {
+        if (c[TB] & T.land) continue;
+        // reductores como rampa solo si son de la tribu del mazo
+        const redOk = roleKey === 'ramp' && (c[ROLES] & R.reducer) && rep.tribe && refOf(i).some(t => rep.tribe.types.includes(t));
+        if (!(c[ROLES] & bit) && !redOk) continue;
+      }
       if ((c[ROLES] & (R.mld | R.extra)) && rep.bracket <= 3) continue;
       if ((c[FLAGS] & 1) && gcLeft <= 0) continue;
       if (!affordable(i, budget, opts.left)) continue;
@@ -346,7 +401,8 @@
     const g = goalOf(rep.plan), th = themeOf(rep.plan);
     const cheap = i => (g && g.id === 'ramp' && roleKey === 'ramp' && cards[i][MV] <= 2 ? 0 : 1);
     const ts = i => (th ? th.score.get(i) || 0 : 0);
-    out.sort((a, b) => (cheap(a) - cheap(b)) || (ts(b) - ts(a)) || (cards[a][RANK] - cards[b][RANK]));
+    const sb = i => (rep.synCtx ? Math.round(synOf(rep.synCtx, i).s * 2) : 0);   // tramos de sinergia: 0, 1, 2
+    out.sort((a, b) => (cheap(a) - cheap(b)) || (ts(b) - ts(a)) || (sb(b) - sb(a)) || (cards[a][RANK] - cards[b][RANK]));
     return out.slice(0, n || 8);
   }
 
@@ -625,6 +681,6 @@
   }
 
   const api = { init, parse, analyze, suggestName, groupAlmost, autoPlan, edhrecSlug, edhrecCompare, priceOf, setPriceSource: s => { priceSrc = s; }, affordable, cutCandidates, suggest, gcAdvice, replacementFor, prosCons, simulate, exportList, find, comboInfo,
-    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest };
+    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest, synergyOf: (rep, i) => synOf(rep.synCtx, i) };
 export default api;
 export const DeckEngine = api;

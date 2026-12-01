@@ -78,7 +78,7 @@ test('buildData: cartas, textos y combos con la forma de build.py', async () => 
   assert.equal(cardsJson.cards.length, 15);
   assert.equal(textsJson.length, 15);
   const row = n => cardsJson.cards.find(c => c[0] === n);
-  for (const r of cardsJson.cards) assert.equal(r.length, 12);
+  for (const r of cardsJson.cards) assert.equal(r.length, 14);
 
   const mul = row('Muldrotha, the Gravetide');
   assert.ok(mul[2] & 1024, 'Muldrotha canCmd');
@@ -90,7 +90,9 @@ test('buildData: cartas, textos y combos con la forma de build.py', async () => 
   assert.equal(thr[8], 2668, 'sin usd: cae a usd_foil');
 
   const sol = row('Sol Ring');
-  assert.deepEqual(sol, ['Sol Ring', 1, 4, 0, '00000', 1, 0, sol[7], 145, 0, '{1}', -1]);
+  assert.deepEqual(sol, ['Sol Ring', 1, 4, 0, '00000', 1, 0, sol[7], 145, 0, '{1}', -1, '', '']);
+  assert.equal(mul[12], 'Elemental Avatar', 'tipos de criatura');
+  assert.equal(thr[12], 'Merfolk Wizard');
   assert.equal(row('Rhystic Study')[6] & 1, 1, 'game changer');
   assert.equal(row('Swords to Plowshares')[9], 0);
   const tower = row('Command Tower');

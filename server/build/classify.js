@@ -8,7 +8,7 @@ export function py(pattern, dotAll = false) {
 }
 
 export const CI = { W: 1, U: 2, B: 4, R: 8, G: 16 };
-export const BITS = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512 };
+export const BITS = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512, reducer: 1024 };
 export const TYPEB = { Creature: 1, Land: 2, Artifact: 4, Enchantment: 8, Instant: 16, Sorcery: 32, Planeswalker: 64, Battle: 128 };
 
 const MLD_ALL = ['Armageddon', 'Ravages of War', 'Catastrophe', 'Jokulhaups', 'Obliterate', 'Decree of Annihilation', 'Winter Orb', 'Static Orb', 'Blood Moon', 'Magus of the Moon', 'Back to Basics', 'Sunder', 'Keldon Firebombers', 'Ruination', 'Wildfire', 'Destructive Flow', 'Epicenter', 'Rising Waters', 'Hokori, Dust Drinker', 'Contamination', 'Ritual of Subdual', 'Global Ruin', 'Impending Disaster', 'Devastation', 'Desolation Angel', 'Myojin of Infinite Rage', 'Boom // Bust', 'Bust', 'Tectonic Break', 'Thoughts of Ruin', 'Burning of Xinye', 'Death Cloud', 'Upheaval', 'Hall of Gemstone', 'Infernal Darkness', 'Strip Mine', 'Armageddon Clock', 'Mana Vortex', 'Worldfire', 'Apocalypse', 'Acid Rain', 'Flashfires', 'Boil', 'Choke', 'Tsunami', 'Gilt-Leaf Archdruid', 'Pox', 'Smallpox', 'Balance', 'Cataclysm', 'Embargo', 'Rolling Earthquake', 'Sundering Titan', 'Wake of Destruction', 'Price of Glory', 'Mana Breach', 'Overburden', 'Stasis', 'Root Maze', 'Kismet', 'Hokori', "Urza's Sylex", 'Fall of the Thran', 'Zuran Orb', 'Limited Resources', 'Living Death', 'Avalanche Riders', 'Dimensional Breach', 'Stone-Seeder Hierophant', 'Nether Void', 'Warp World', 'Possessed Portal', 'Tangle Wire', 'Sire of Insanity', 'Ensnaring Bridge', 'Trinisphere'];
@@ -34,6 +34,8 @@ const rx = {
 const searchRx = py(r`search your (?:library|library and(?:/or)? graveyard) for ([^.]*?)(?:card|cards)\b`);
 const landw = py(r`\b(?:land|forest|plains|island|swamp|mountain|basic)\b`);
 const mldRx = py(r`destroy all (?:artifacts, creatures, and )?lands|nonbasic lands are|lands don.t untap|nonbasic lands don.t untap|can.t untap more than (?:one|two) (?:land|permanent)|sacrifices? all lands|each player sacrifices (?:\w+ )?lands|exile all lands|destroy all [^.]*?and lands`);
+// Reductor de coste para otros hechizos (no "This spell costs {X} less"): Dragonlord's Servant, Herald of Kozilek…
+const reducerRx = py(r`spells\b[^.]*?\bcost \{\d+\} less|spell you cast each turn costs \{\d+\} less`);
 const extraRx = py(r`take (?:an|two|x) extra turns?|takes? an extra turn`);
 
 export function classify(card, frontTypeLine, text) {
@@ -53,5 +55,6 @@ export function classify(card, frontTypeLine, text) {
   if (MLD_LIST.has(name) || mldRx.test(t)) b |= MLD_FP.has(name) ? 0 : BITS.mld;
   // Python: `'extra turns' not in t.split('skip')[0][:0]+''` siempre es True (cadena vacía)
   if (t.includes('extra turn') && extraRx.test(t)) b |= BITS.extra;
+  if (reducerRx.test(t)) b |= BITS.reducer;
   return b;
 }

@@ -157,3 +157,23 @@ test('planStale: el análisis no lleva el plan actual', () => {
   s.rep = E.analyze(E.parse(deckText()), { bracket: 3, plan: s.gameplan });
   assert.equal(planStale(s), false);
 });
+
+// ---- Sinergia con el comandante (EDHREC) sin elegir tema ----
+test('loadThemes guarda la sinergia del comandante; planStale si el análisis no la lleva', async () => {
+  const s = mkState();
+  routes[`/api/edhrec/${SLUG}/3`] = [200, { ...themesDoc, cards: [['Relleno Mazo 0', 8, 10, 0.4]] }];
+  await loadThemes(s, E, {});
+  assert.equal(s.cmdSyn.slug, SLUG);
+  assert.ok(s.cmdSyn.score.get(E.find('Relleno Mazo 0')) > 0);
+  assert.equal(planStale(s), true);
+  s.rep = E.analyze(E.parse(deckText()), { bracket: 3, synergy: s.cmdSyn.score });
+  assert.equal(planStale(s), false);
+});
+
+test('loadThemes con error o sin páginas: sin sinergia, y planStale no se queda en true', async () => {
+  const s = mkState();
+  routes[`/api/edhrec/${SLUG}/3`] = new Error('red caída');
+  await loadThemes(s, E, {});
+  assert.equal(s.cmdSyn, null);
+  assert.equal(planStale(s), false);
+});
