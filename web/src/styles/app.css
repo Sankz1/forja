@@ -274,3 +274,6 @@ body.docked .toast { bottom: 96px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* hidden debe ganar a reglas como .btn { display: inline-flex } */
+[hidden] { display: none !important; }

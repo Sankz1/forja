@@ -26,17 +26,18 @@ beforeEach(() => {
 
 test('rutas de datos en modo web y local', () => {
   assert.equal(dataUrl('cards'), '/forja/data/cards.json');
+  assert.equal(dataUrl('cards', 'B 1'), '/forja/data/cards.json?v=B%201');
   assert.equal(statusUrl(), '/forja/data/status.json');
   mode.static = false;
-  assert.equal(dataUrl('cards'), '/data/cards.json');
+  assert.equal(dataUrl('cards', 'B1'), '/data/cards.json');
   assert.equal(statusUrl(), '/api/status');
 });
 
 test('loadData web: solo /forja/data, incluye img.json, sin StaleDataError', async () => {
   routes['/forja/data/status.json'] = [200, { built: 'W1' }];
-  routes['/forja/data/cards.json'] = [200, { built: 'W1', cards: [['A']] }];
-  routes['/forja/data/combos.json'] = [200, { features: [], combos: [] }];
-  routes['/forja/data/img.json'] = [200, { A: '0/0/x.jpg?1' }];
+  routes['/forja/data/cards.json?v=W1'] = [200, { built: 'W1', cards: [['A']] }];
+  routes['/forja/data/combos.json?v=W1'] = [200, { features: [], combos: [] }];
+  routes['/forja/data/img.json?v=W1'] = [200, { A: '0/0/x.jpg?1' }];
   const r = await loadData({});
   assert.equal(r.status.built, 'W1');
   assert.deepEqual(r.img, { A: '0/0/x.jpg?1' });
@@ -91,4 +92,40 @@ test('modo local: getCommander y getTheme usan /api', async () => {
   assert.deepEqual(await getTheme('x', 't'), { missing: true });
   routes['/api/edhrec/y/3'] = [502, { error: 'x' }];
   await assert.rejects(getCommander('y', 3));
+});
+
+// ---- Revisión final ----
+import fs from 'node:fs';
+const { startRefresh } = await import('../web/src/ui/sidebar.js');
+
+test('web: [hidden] gana a .btn en el CSS y startRefresh no llama a /api', async () => {
+  const css = fs.readFileSync(new URL('../web/src/styles/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+  await startRefresh();
+  assert.equal(calls.length, 0);
+});
+
+test('loadData web: status sin caché HTTP y datos versionados por built', async () => {
+  const opts = [];
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { opts.push([String(url), o]); return prev(url, o); };
+  routes['/forja/data/status.json'] = [200, { built: 'W2' }];
+  routes['/forja/data/cards.json?v=W2'] = [200, { built: 'W2', cards: [['A']] }];
+  routes['/forja/data/combos.json?v=W2'] = [200, { features: [], combos: [] }];
+  routes['/forja/data/img.json?v=W2'] = [200, { A: '0/0/y.jpg?1' }];
+  const r = await loadData({});
+  assert.equal(r.status.built, 'W2');
+  assert.deepEqual(r.img, { A: '0/0/y.jpg?1' });
+  const st = opts.filter(([u]) => u === '/forja/data/status.json');
+  assert.ok(st.length && st.every(([, o]) => o && o.cache === 'no-cache'));
+});
+
+test('loadData web: si img.json falla no se guarda un mapa vacío', async () => {
+  routes['/forja/data/status.json'] = [200, { built: 'W3' }];
+  routes['/forja/data/cards.json?v=W3'] = [200, { built: 'W3', cards: [['A']] }];
+  routes['/forja/data/combos.json?v=W3'] = [200, { features: [], combos: [] }];
+  routes['/forja/data/img.json?v=W3'] = new Error('red caída');
+  assert.deepEqual((await loadData({})).img, {});
+  routes['/forja/data/img.json?v=W3'] = [200, { A: 'z' }];
+  assert.deepEqual((await loadData({})).img, { A: 'z' });
 });

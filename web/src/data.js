@@ -1,5 +1,5 @@
 // Carga de datos con caché en IndexedDB, versionada por status.built.
-import { mode, dataUrl, statusUrl } from './mode.js';
+import { mode, dataUrl, statusUrl, statusOpts } from './mode.js';
 const DB_NAME = 'forja';
 const STORE = 'data';
 
@@ -36,8 +36,8 @@ async function cachePut(key, value) {
   } catch { /* sin caché: se sigue con la red */ }
 }
 
-async function getJson(url) {
-  const r = await fetch(url);
+async function getJson(url, opts) {
+  const r = await (opts ? fetch(url, opts) : fetch(url));
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return r.json();
 }
@@ -61,14 +61,14 @@ async function hitOf(key, version) {
 
 // Una pasada: status → cards/combos (caché o red) → comprueba que todo es de status.built.
 async function loadOnce(onProgress) {
-  const status = await getJson(statusUrl());
+  const status = await getJson(statusUrl(), statusOpts());
   const v = status.built;
   const [cHit, kHit] = await Promise.all([hitOf('cards', v), hitOf('combos', v)]);
   if (cHit && kHit) return { status, cards: cHit, combos: kHit, ok: true, fresh: [] };
   const fresh = [];
   const net = (key, msg) => {
     if (onProgress) onProgress(msg);
-    return getJson(dataUrl(key)).then(d => { fresh.push(key); return d; });
+    return getJson(dataUrl(key, v)).then(d => { fresh.push(key); return d; });
   };
   const [cards, combos] = await Promise.all([
     cHit || net('cards', 'Descargando cartas…'),
@@ -77,7 +77,7 @@ async function loadOnce(onProgress) {
   // cards.json lleva su propio built; combos.json no, así que además el status no debe
   // haber cambiado durante la descarga.
   let ok = !cards.built || cards.built === v;
-  if (ok) ok = (await getJson(statusUrl())).built === v;
+  if (ok) ok = (await getJson(statusUrl(), statusOpts())).built === v;
   return { status, cards, combos, ok, fresh };
 }
 
@@ -93,7 +93,7 @@ export async function loadData({ onProgress } = {}) {
   // Web: mapa nombre → imagen del CDN de Scryfall (lo genera la reconstrucción diaria)
   if (mode.static) {
     let img = await hitOf('img', page.version);
-    if (!img) { if (onProgress) onProgress('Descargando imágenes…'); img = await getJson(dataUrl('img')).catch(() => ({})); if (r.ok) await cachePut('img', { version: status.built, data: img }); }
+    if (!img) { if (onProgress) onProgress('Descargando imágenes…'); const got = await getJson(dataUrl('img', page.version)).catch(() => null); img = got || {}; if (got && r.ok) await cachePut('img', { version: status.built, data: got }); }
     page.img = img;
   }
   if (onProgress) onProgress('Preparando…');
@@ -106,10 +106,10 @@ export async function loadTexts() {
   const v = page.version;
   const hit = await hitOf('texts', v);
   if (hit) return hit;
-  if ((await getJson(statusUrl())).built !== v) throw new StaleDataError();
-  const texts = await getJson(dataUrl('texts'));
+  if ((await getJson(statusUrl(), statusOpts())).built !== v) throw new StaleDataError();
+  const texts = await getJson(dataUrl('texts', v));
   const n = page.cards && Array.isArray(page.cards.cards) ? page.cards.cards.length : null;
-  if ((n !== null && texts.length !== n) || (await getJson(statusUrl())).built !== v) throw new StaleDataError();
+  if ((n !== null && texts.length !== n) || (await getJson(statusUrl(), statusOpts())).built !== v) throw new StaleDataError();
   await cachePut('texts', { version: v, data: texts });
   return texts;
 }

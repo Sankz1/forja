@@ -140,7 +140,8 @@ async function getStatus() {
   return r.json();
 }
 
-async function startRefresh() {
+export async function startRefresh() {
+  if (mode.static) return;   // web: no hay servidor; los datos los actualiza GitHub Actions
   let r;
   try { r = await fetch('/api/refresh', { method: 'POST' }); } catch { toast('No se pudo contactar con el servidor'); return; }
   if (r.status === 409) { toast('Ya se está actualizando'); poll({ seen: true }); return; }
