@@ -1,0 +1,533 @@
+/* Motor del optimizador: parseo, análisis Bracket, combos y sugerencias.
+   Datos: cards.json (Scryfall oracle cards) y combos.json (Commander Spellbook). */
+  // Índices de columnas de cards.json
+  const N = 0, MV = 1, TB = 2, CI = 3, PIPS = 4, RANK = 5, FLAGS = 6, ROLES = 7, PRICE = 8, PROD = 9, COST = 10, CK = 11;
+  let priceSrc = 'min';
+  // Precio en centavos según la fuente elegida; -1 si no hay dato
+  function priceOf(i) {
+    const c = cards[i], t = c[PRICE], k = c[CK] === undefined ? -1 : c[CK];
+    if (priceSrc === 'tcg') return t >= 0 ? t : k;
+    if (priceSrc === 'ck') return k >= 0 ? k : t;
+    if (t < 0) return k; if (k < 0) return t; return Math.min(t, k);
+  }
+  const affordable = (i, perCard, left) => { const p = priceOf(i); if (!perCard && left === undefined) return true; if (p < 0) return false; if (perCard && p > perCard * 100) return false; if (left !== undefined && left !== Infinity && p > left) return false; return true; };
+  const T = { creature: 1, land: 2, artifact: 4, enchantment: 8, instant: 16, sorcery: 32, planeswalker: 64, battle: 128, legendary: 256, basic: 512, canCmd: 1024, partner: 2048, background: 4096 };
+  const R = { ramp: 1, draw: 2, removal: 4, wipe: 8, counter: 16, protection: 32, recursion: 64, tutor: 128, mld: 256, extra: 512 };
+  const COLORS = ['W', 'U', 'B', 'R', 'G'];
+  const ROLE_INFO = [
+    { k: 'land', label: 'Tierras', min: 35, max: 38 },
+    { k: 'ramp', label: 'Rampa', min: 10, max: 14 },
+    { k: 'draw', label: 'Robo / ventaja', min: 10, max: 15 },
+    { k: 'removal', label: 'Remoción puntual', min: 8, max: 12 },
+    { k: 'wipe', label: 'Barridos', min: 2, max: 4 },
+    { k: 'protection', label: 'Protección / counters', min: 3, max: 7 },
+    { k: 'recursion', label: 'Recursión', min: 2, max: 6 }
+  ];
+  const TAGS = {
+    R: { label: 'Ruthless', es: 'Despiadado', level: 4 },
+    S: { label: 'Spicy', es: 'Picante', level: 3 },
+    P: { label: 'Powerful', es: 'Poderoso', level: 3 },
+    O: { label: 'Oddball', es: 'Raro', level: 2 },
+    C: { label: 'Core', es: 'Core', level: 2 },
+    E: { label: 'Exhibition', es: 'Exhibición', level: 1 },
+    B: { label: 'Banned', es: 'Prohibido', level: 5 }
+  };
+
+  let cards = [], combos = [], features = [], byName = new Map(), byLoose = new Map(), comboByCard = new Map(), meta = {};
+
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
+
+  function init(cd, co) {
+    cards = cd.cards; meta = { scryfall: cd.scryfall, spellbook: cd.spellbook };
+    combos = co.combos; features = co.features;
+    byName = new Map(); byLoose = new Map(); comboByCard = new Map();
+    cards.forEach((c, i) => { const n = norm(c[N]); if (!byName.has(n)) byName.set(n, i); });
+    cards.forEach((c, i) => {
+      if (c[N].includes(' // ')) {
+        const parts = c[N].split(' // ');
+        parts.forEach(p => { const k = norm(p); if (!byName.has(k)) byName.set(k, i); });
+        const k2 = norm(parts.join(' / ')); if (!byName.has(k2)) byName.set(k2, i);
+      }
+    });
+    byName.forEach((i, k) => { const l = loose(k); if (!byLoose.has(l)) byLoose.set(l, i); });
+    combos.forEach((co, j) => co[1].forEach(ci => {
+      let a = comboByCard.get(ci); if (!a) comboByCard.set(ci, a = []); a.push(j);
+    }));
+    return { cards: cards.length, combos: combos.length, meta };
+  }
+
+  const loose = s => s.replace(/[^a-z0-9]/g, '');
+  function find(name) {
+    let k = norm(name);
+    if (byName.has(k)) return byName.get(k);
+    const l = loose(k); if (l && byLoose.has(l)) return byLoose.get(l);
+    k = k.replace(/\s*\/\/?\s*.*/, '');
+    if (byName.has(k)) return byName.get(k);
+    const l2 = loose(k); return l2 && byLoose.has(l2) ? byLoose.get(l2) : -1;
+  }
+  // "¿Quisiste decir…?": distancia de edición sobre nombres sin signos
+  function suggestName(name, onlyCmd) {
+    const q = loose(norm(name)); if (q.length < 3) return -1;
+    let best = -1, bd = Math.max(2, Math.floor(q.length / 4)) + 1;
+    const dist = (a, b) => {
+      if (Math.abs(a.length - b.length) >= bd) return 99;
+      let pp = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+      for (let i = 1; i <= a.length; i++) {
+        const cur = [i];
+        for (let j = 1; j <= b.length; j++) {
+          cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+          if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
+        }
+        pp = prev; prev = cur;
+      }
+      return prev[b.length];
+    };
+    byLoose.forEach((i, k) => {
+      if (onlyCmd && !(cards[i][TB] & T.canCmd)) return;
+      const cand = onlyCmd && k.length > q.length + 6 && k.startsWith(q) ? 0 : dist(q, k.length > q.length + 2 && onlyCmd ? k.slice(0, q.length) : k);
+      if (cand < bd) { bd = cand; best = i; }
+    });
+    return best;
+  }
+
+  // Acepta formatos de Moxfield, Archidekt, MTGO, Arena y texto simple
+  function parse(text) {
+    const entries = new Map(), unknown = [], cmdIdx = [];
+    let section = 'main';
+    const lines = text.split(/\r?\n/);
+    const blocks = []; let cur = [];
+    for (const raw of lines) {
+      let line = raw.trim();
+      if (!line) { if (cur.length) { blocks.push(cur); cur = []; } continue; }
+      if (/^(\/\/\s*)?(commander|comandante|commanders|comandantes)\s*:?\s*(\(\d+\))?$/i.test(line)) { section = 'cmd'; continue; }
+      if (/^(\/\/\s*)?(deck|mazo|main|mainboard|maindeck|companion|compañero|lands|creatures|instants|sorceries|artifacts|enchantments|planeswalkers|tierras|criaturas|other|otros|ramp|draw|removal)\b.*$/i.test(line) && !/^\d/.test(line)) { section = 'main'; continue; }
+      if (/^(\/\/\s*)?(sideboard|maybeboard|maybe|considering|tokens?|banquillo)\b/i.test(line)) { section = 'skip'; continue; }
+      if (line.startsWith('//') || line.startsWith('#')) continue;
+      if (section === 'skip') continue;
+      let isCmd = section === 'cmd';
+      if (/\*CMDR\*|\[[^\]]*commander[^\]]*\]|\(commander\)|#commander/i.test(line)) isCmd = true;
+      line = line.replace(/\*CMDR\*|\*F\*|\*E\*|\[[^\]]*\]|#\S+|\^[^\^]*\^/gi, ' ').trim();
+      let qty = 1;
+      const m = line.match(/^(\d+)\s*x?\s+(.*)$/i);
+      if (m) { qty = parseInt(m[1], 10); line = m[2]; }
+      line = line.replace(/\s+\([A-Z0-9]{2,6}\)(\s+[\w★\-]+)?\s*$/i, '').replace(/\s+[A-Z0-9]{2,5}-\d+\s*$/, '').trim();
+      const idx = find(line);
+      if (idx < 0) { unknown.push(line); continue; }
+      cur.push(idx);
+      const e = entries.get(idx) || { idx, qty: 0, cmd: false };
+      e.qty += qty; if (isCmd) e.cmd = true;
+      entries.set(idx, e);
+    }
+    if (cur.length) blocks.push(cur);
+    let list = [...entries.values()];
+    let commanders = list.filter(e => e.cmd).map(e => e.idx);
+    // MTGO/Moxfield: el comandante suele ir solo al final tras una línea en blanco
+    if (!commanders.length && blocks.length > 1) {
+      const last = blocks[blocks.length - 1];
+      if (last.length <= 2 && last.every(i => cards[i][TB] & T.canCmd)) commanders = [...last];
+    }
+    if (!commanders.length && blocks.length > 1) {
+      const first = blocks[0];
+      if (first.length <= 2 && first.every(i => cards[i][TB] & T.canCmd)) commanders = [...first];
+    }
+    return { list, commanders, unknown };
+  }
+
+  const ciOf = idxs => idxs.reduce((a, i) => a | cards[i][CI], 0);
+  const subset = (a, b) => (a & ~b) === 0;
+  const has = (i, r) => (cards[i][ROLES] & r) !== 0;
+  const isLand = i => (cards[i][TB] & T.land) !== 0;
+  const isGC = i => (cards[i][FLAGS] & 1) !== 0;
+  const isBanned = i => (cards[i][FLAGS] & 2) !== 0;
+  const ciLetters = m => COLORS.filter((c, k) => m & (1 << k)).join('') || 'C';
+
+  function comboInfo(j) {
+    const co = combos[j];
+    const feats = co[5].map(f => features[f]);
+    const txt = feats.join(' · ');
+    const infinite = feats.some(f => /^infinite/i.test(f));
+    const win = feats.some(f => /win the game|infinite (damage|lifeloss|life loss|mill|combat)|each opponent loses|lose the game/i.test(f));
+    const turns = feats.some(f => /infinite turns|extra turn/i.test(f));
+    const lock = feats.some(f => /lock/i.test(f));
+    const mvSum = co[1].reduce((a, i) => a + cards[i][MV], 0);
+    return { j, id: co[0], cards: co[1], tag: co[2], pop: co[3], manaNeeded: co[4], feats, txt, infinite, win, turns, lock, req: co[6], cmdr: co[7], mvSum, size: co[1].length };
+  }
+
+  // Clasificación de un combo para Bracket 3 (heurística sobre la regla oficial:
+  // "sin combos infinitos de dos cartas en el juego temprano")
+  function comboB3(ci) {
+    const two = ci.size + ci.req <= 2;
+    if (ci.tag === 'B') return { st: 'bad', why: 'usa una carta prohibida' };
+    if (ci.turns && (ci.infinite || ci.lock)) return { st: 'bad', why: 'turnos extra encadenados / bloqueo' };
+    if (ci.tag === 'R') return { st: 'bad', why: 'Spellbook lo etiqueta Ruthless (Bracket 4+)' };
+    if (two && (ci.infinite || ci.win) && ci.mvSum <= 5) return { st: 'bad', why: `2 cartas, VM total ${ci.mvSum}: puede ganar antes del turno 6` };
+    if (two && (ci.infinite || ci.win) && ci.mvSum <= 7) return { st: 'warn', why: `2 cartas, VM total ${ci.mvSum}: avisa a la mesa` };
+    if (ci.tag === 'S') return { st: 'warn', why: 'Spellbook lo etiqueta Spicy' };
+    return { st: 'ok', why: two ? `2 cartas pero tardío (VM ${ci.mvSum})` : 'combo de 3+ piezas o de valor' };
+  }
+
+  function analyze(parsed, opts) {
+    opts = Object.assign({ bracket: 3, budget: 0, commanders: null }, opts || {});
+    const cmds = (opts.commanders && opts.commanders.length ? opts.commanders : parsed.commanders).filter(i => i >= 0);
+    const deckIdx = [], qty = new Map();
+    parsed.list.forEach(e => { qty.set(e.idx, e.qty); deckIdx.push(e.idx); });
+    cmds.forEach(i => { if (!qty.has(i)) { qty.set(i, 1); deckIdx.push(i); } });
+    const inDeck = new Set(deckIdx);
+    const total = [...qty.values()].reduce((a, b) => a + b, 0);
+    const ci = cmds.length ? ciOf(cmds) : ciOf(deckIdx);
+    const main = deckIdx.filter(i => !cmds.includes(i));
+    const count = (pred) => main.reduce((a, i) => a + (pred(i) ? qty.get(i) : 0), 0);
+
+    // Roles
+    const roles = {};
+    ROLE_INFO.forEach(r => {
+      const pred = r.k === 'land' ? isLand : r.k === 'protection' ? (i => has(i, R.protection) || has(i, R.counter)) : (i => !isLand(i) && has(i, R[r.k]));
+      const list = main.filter(pred);
+      const n = count(pred);
+      roles[r.k] = { ...r, n, list, st: n < r.min ? 'low' : n > r.max ? 'high' : 'ok' };
+    });
+    const nonland = main.filter(i => !isLand(i));
+    const nlCount = count(i => !isLand(i));
+    const avgMV = nlCount ? nonland.reduce((a, i) => a + cards[i][MV] * qty.get(i), 0) / nlCount : 0;
+    const curve = [0, 0, 0, 0, 0, 0, 0, 0];
+    nonland.forEach(i => { curve[Math.min(7, cards[i][MV])] += qty.get(i); });
+
+    // Maná: pips vs fuentes
+    const pips = [0, 0, 0, 0, 0], sources = [0, 0, 0, 0, 0];
+    nonland.forEach(i => { const p = cards[i][PIPS]; for (let k = 0; k < 5; k++) pips[k] += (+p[k] || 0) * qty.get(i); });
+    main.filter(isLand).forEach(i => {
+      const pr = cards[i][PROD]; const q = qty.get(i);
+      const fetchAny = pr === 0 && /search|any color|of any/i.test(cards[i][N]) ? 0 : 0;
+      for (let k = 0; k < 5; k++) if ((pr & (1 << k)) && (ci & (1 << k))) sources[k] += q;
+      if (fetchAny) { /* reservado */ }
+    });
+    // Rampa que fija colores (signets, rocks)
+    main.filter(i => !isLand(i) && has(i, R.ramp)).forEach(i => { const pr = cards[i][PROD]; for (let k = 0; k < 5; k++) if ((pr & (1 << k)) && (ci & (1 << k))) sources[k] += 0.5 * qty.get(i); });
+    const pipTotal = pips.reduce((a, b) => a + b, 0) || 1;
+    const landsN = roles.land.n;
+    const mana = COLORS.map((c, k) => {
+      if (!(ci & (1 << k))) return null;
+      const share = pips[k] / pipTotal;
+      const want = Math.max(10, Math.round(share * landsN * 1.05 + (pips[k] > 0 ? 4 : 0)));
+      return { c, k, pips: pips[k], share, sources: Math.round(sources[k] * 10) / 10, want, st: sources[k] + 0.01 < want * 0.85 ? 'low' : 'ok' };
+    }).filter(Boolean);
+    const rampN = roles.ramp.n;
+    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, rampN - 10) * 0.5)));
+
+    // Reglas de Bracket
+    const gcs = deckIdx.filter(isGC);
+    const banned = deckIdx.filter(isBanned);
+    const mld = main.filter(i => has(i, R.mld));
+    const extra = main.filter(i => has(i, R.extra));
+    const offColor = cmds.length ? main.filter(i => !subset(cards[i][CI], ci)) : [];
+    const dupes = main.filter(i => qty.get(i) > 1 && !(cards[i][TB] & T.basic) && !/any number of cards named/i.test(cards[i][N]));
+
+    // Combos
+    const seen = new Set(), included = [], almost = [];
+    deckIdx.forEach(i => (comboByCard.get(i) || []).forEach(j => {
+      if (seen.has(j)) return; seen.add(j);
+      const co = combos[j];
+      const missing = co[1].filter(x => !inDeck.has(x));
+      if (missing.length === 0) {
+        const info = comboInfo(j);
+        if (info.cmdr.length && !info.cmdr.every(k => cmds.includes(co[1][k]))) info.needsCmd = true;
+        info.b3 = comboB3(info); included.push(info);
+      } else if (missing.length === 1 && co[1].length >= 2) {
+        const m = missing[0];
+        if (!subset(cards[m][CI], ci) || isBanned(m)) return;
+        const info = comboInfo(j);
+        if (info.cmdr.length && !info.cmdr.every(k => cmds.includes(co[1][k]))) return;
+        info.missing = m; info.b3 = comboB3(info); almost.push(info);
+      }
+    }));
+    const byScore = (a, b) => (b.win - a.win) || (b.infinite - a.infinite) || (b.pop - a.pop);
+    included.sort(byScore); almost.sort((a, b) => b.pop - a.pop);
+
+    const extraChain = extra.length >= 2 || (extra.length >= 1 && main.some(i => has(i, R.recursion) && cards[i][TB] & (T.instant | T.sorcery)));
+    const twoEarly = included.filter(c => c.b3.st === 'bad');
+    const checks = [];
+    const B = opts.bracket;
+    const gcMax = B <= 2 ? 0 : B === 3 ? 3 : Infinity;
+    checks.push({ k: 'size', label: 'Tamaño del mazo', st: total === 100 ? 'ok' : 'bad', val: `${total} / 100`, cards: [] });
+    checks.push({ k: 'ci', label: 'Identidad de color', st: !cmds.length ? 'warn' : offColor.length ? 'bad' : 'ok', val: cmds.length ? (offColor.length ? `${offColor.length} fuera de ${ciLetters(ci)}` : ciLetters(ci)) : 'elige comandante', cards: offColor });
+    checks.push({ k: 'banned', label: 'Cartas prohibidas', st: banned.length ? 'bad' : 'ok', val: banned.length ? `${banned.length}` : 'ninguna', cards: banned });
+    checks.push({ k: 'dupes', label: 'Singleton', st: dupes.length ? 'bad' : 'ok', val: dupes.length ? `${dupes.length} repetidas` : 'correcto', cards: dupes });
+    checks.push({ k: 'gc', label: 'Game Changers', st: gcs.length > gcMax ? 'bad' : 'ok', val: gcMax === Infinity ? `${gcs.length} (sin límite)` : `${gcs.length} / ${gcMax}`, cards: gcs });
+    checks.push({ k: 'mld', label: 'Destrucción masiva de tierras', st: mld.length && B <= 3 ? 'bad' : 'ok', val: mld.length ? `${mld.length}` : 'ninguna', cards: mld });
+    checks.push({ k: 'extra', label: 'Turnos extra', st: B <= 3 && (extraChain || included.some(c => c.turns)) ? (B === 1 ? 'bad' : 'warn') : (B === 1 && extra.length ? 'bad' : 'ok'), val: extra.length ? `${extra.length}${extraChain ? ', encadenables' : ''}` : 'ninguno', cards: extra });
+    checks.push({ k: 'combo', label: 'Combos de 2 cartas tempranos', st: B >= 4 ? 'ok' : twoEarly.length ? 'bad' : included.some(c => c.b3.st === 'warn') ? 'warn' : 'ok', val: twoEarly.length ? `${twoEarly.length}` : 'ninguno', cards: [...new Set(twoEarly.flatMap(c => c.cards))] });
+    const fails = checks.filter(c => c.st === 'bad').length, warns = checks.filter(c => c.st === 'warn').length;
+
+    // Estimación de bracket "real"
+    let est = 2;
+    if (gcs.length || included.some(c => c.infinite || c.win) || avgMV < 2.6) est = 3;
+    if (gcs.length > 3 || mld.length || twoEarly.length) est = 4;
+
+    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax };
+  }
+
+  // Puntuación de corte: alta = mejor candidato a salir
+  function cutScore(rep, i) {
+    const c = cards[i];
+    let s = Math.min(1, Math.log10(c[RANK] + 10) / 5) * 50;
+    if (c[MV] >= 6) s += (c[MV] - 5) * 7;
+    const roleBits = c[ROLES] & 255;
+    let nr = 0; for (let b = roleBits; b; b &= b - 1) nr++;
+    s -= nr * 12;
+    if (rep.included.some(co => co.cards.includes(i))) s -= 40;
+    if (rep.almost.some(co => co.cards.includes(i))) s -= 10;
+    if (isGC(i) && rep.gcs.length > rep.gcMax) s += 30;
+    if (has(i, R.mld) && rep.bracket <= 3) s += 60;
+    return s;
+  }
+
+  function cutCandidates(rep, n) {
+    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic))
+      .map(i => {
+        const c = cards[i], why = [];
+        if (has(i, R.mld) && rep.bracket <= 3) why.push('MLD: prohibido en B3');
+        if (isGC(i) && rep.gcs.length > rep.gcMax) why.push('Game Changer de sobra');
+        if (c[MV] >= 6) why.push(`VM ${c[MV]}`);
+        if (!(c[ROLES] & 255)) why.push('sin rol de soporte');
+        if (c[RANK] > 12000) why.push('muy poco jugada en EDHREC');
+        if (!why.length) why.push(c[RANK] < 999999 ? `rango EDHREC #${c[RANK]}` : 'sin datos de uso');
+        return { i, s: cutScore(rep, i), why };
+      })
+      .sort((a, b) => b.s - a.s).slice(0, n || 10);
+  }
+
+  // Sugerencias por rol deficiente, dentro de la identidad y respetando el Bracket
+  function suggest(rep, roleKey, n, opts) {
+    opts = opts || {};
+    const budget = opts.budget || 0;
+    const gcLeft = rep.gcMax - rep.gcs.length;
+    const out = [];
+    const bit = roleKey === 'protection' ? (R.protection | R.counter) : R[roleKey];
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      if (rep.inDeck.has(i) || (c[FLAGS] & 2) || !subset(c[CI], rep.ci)) continue;
+      if (roleKey === 'land') { if (!(c[TB] & T.land) || (c[TB] & T.basic)) continue; if (!c[PROD] || (c[PROD] & 31 & rep.ci) === 0) continue; }
+      else { if (c[TB] & T.land) continue; if (!(c[ROLES] & bit)) continue; }
+      if ((c[ROLES] & (R.mld | R.extra)) && rep.bracket <= 3) continue;
+      if ((c[FLAGS] & 1) && gcLeft <= 0) continue;
+      if (!affordable(i, budget, opts.left)) continue;
+      if (c[RANK] >= 999999) continue;
+      if (roleKey === 'draw' && (c[ROLES] & (R.ramp | R.counter))) continue;
+      if (opts.exclude && opts.exclude.has(i)) continue;
+      out.push(i);
+    }
+    out.sort((a, b) => cards[a][RANK] - cards[b][RANK]);
+    return out.slice(0, n || 8);
+  }
+
+  function gcAdvice(rep, opts) {
+    const left = rep.gcMax - rep.gcs.length;
+    if (left > 0 && rep.gcMax !== Infinity) {
+      const pool = [];
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        if (!(c[FLAGS] & 1) || (c[FLAGS] & 2) || rep.inDeck.has(i) || !subset(c[CI], rep.ci)) continue;
+        if (opts && !affordable(i, opts.budget, opts.left)) continue;
+        pool.push(i);
+      }
+      // prioriza los que cubren roles deficientes
+      const low = Object.values(rep.roles).filter(r => r.st === 'low' && r.k !== 'land').map(r => r.k);
+      const score = i => cards[i][RANK] - (low.some(k => has(i, R[k] || 0)) ? 4000 : 0);
+      pool.sort((a, b) => score(a) - score(b));
+      return { mode: 'add', left, list: pool.slice(0, 6) };
+    }
+    if (left < 0) {
+      const ranked = rep.gcs.filter(i => !rep.cmds.includes(i)).sort((a, b) => cutScore(rep, b) - cutScore(rep, a));
+      return { mode: 'cut', over: -left, list: ranked };
+    }
+    return { mode: 'full', left: 0, list: [] };
+  }
+
+  function replacementFor(rep, i, opts) {
+    const c = cards[i]; const bits = c[ROLES] & 255;
+    let best = -1;
+    const tmask = T.creature | T.artifact | T.enchantment | T.instant | T.sorcery | T.planeswalker | T.land;
+    for (let j = 0; j < cards.length; j++) {
+      const d = cards[j];
+      if (rep.inDeck.has(j) || (d[FLAGS] & 3) || !subset(d[CI], rep.ci) || (d[TB] & T.land) !== (c[TB] & T.land)) continue;
+      if (bits && !(d[ROLES] & bits)) continue;
+      if (!bits && (d[TB] & tmask) !== (c[TB] & tmask)) continue;
+      if ((bits & R.draw) && !(bits & R.ramp) && (d[ROLES] & R.ramp)) continue;
+      if ((d[ROLES] & (R.mld | R.extra))) continue;
+      if (opts && !affordable(j, opts.budget, opts.left)) continue;
+      if (opts && opts.exclude && opts.exclude.has(j)) continue;
+      if (rep.gcMax !== Infinity && (d[FLAGS] & 1)) continue;
+      if (Math.abs(d[MV] - c[MV]) > 2) continue;
+      if (best < 0 || d[RANK] < cards[best][RANK]) best = j;
+    }
+    return best;
+  }
+
+  // Plan automático dentro de presupuesto: arregla el bracket y tapa huecos
+  function autoPlan(rep, o) {
+    o = Object.assign({ total: 0, perCard: 0, maxSwaps: 12 }, o || {});
+    let left = o.total > 0 ? o.total * 100 : Infinity;
+    const steps = [], cut = new Set(), add = new Set();
+    const roleCount = {}; Object.values(rep.roles).forEach(r => { roleCount[r.k] = r.n; });
+    const bitsOf = i => cards[i][ROLES];
+    const roleKeys = ['ramp', 'draw', 'removal', 'wipe', 'protection', 'recursion'];
+    const rolesHit = i => roleKeys.filter(k => k === 'protection' ? bitsOf(i) & (R.protection | R.counter) : bitsOf(i) & R[k]);
+    const take = (c, a, why, kind) => {
+      if (a >= 0) { const p = Math.max(0, priceOf(a)); left -= p; add.add(a); rolesHit(a).forEach(k => roleCount[k]++); }
+      if (c >= 0) { cut.add(c); rolesHit(c).forEach(k => roleCount[k]--); }
+      steps.push({ cut: c, add: a, why, kind, cost: a >= 0 ? Math.max(0, priceOf(a)) : 0 });
+    };
+    const exclude = () => new Set([...add, ...rep.inDeck]);
+    const repl = (i) => replacementFor(rep, i, { budget: o.perCard, left, exclude: exclude() });
+    // 1) reglas rotas
+    const forced = [];
+    rep.mld.forEach(i => forced.push([i, 'MLD no se permite en B' + rep.bracket, 'rule']));
+    rep.banned.forEach(i => { if (!rep.cmds.includes(i)) forced.push([i, 'prohibida en Commander', 'rule']); });
+    rep.checks.find(c => c.k === 'ci').cards.forEach(i => forced.push([i, 'fuera de la identidad de color', 'rule']));
+    if (rep.gcs.length > rep.gcMax) {
+      const g = gcAdvice(rep, { budget: o.perCard });
+      g.list.slice(0, g.over).forEach(i => forced.push([i, 'Game Changer por encima del límite', 'rule']));
+    }
+    rep.included.filter(c => c.b3.st === 'bad').forEach(c => {
+      const piece = c.cards.filter(i => !rep.cmds.includes(i)).sort((a, b) => rolesHit(a).length - rolesHit(b).length || cards[b][RANK] - cards[a][RANK])[0];
+      if (piece !== undefined && !forced.some(f => f[0] === piece)) forced.push([piece, 'rompe el combo temprano ' + c.cards.map(x => cards[x][N]).join(' + '), 'rule']);
+    });
+    forced.forEach(([i, why, kind]) => { if (cut.has(i)) return; const r = repl(i); take(i, r, why, kind); });
+    // 2) huecos de rol
+    const cutPool = cutCandidates(rep, 40).map(x => x.i).filter(i => !rep.cmds.includes(i));
+    const nextCut = () => {
+      const gcNow = rep.gcs.filter(g => !cut.has(g)).length;
+      for (const i of cutPool) {
+        if (cut.has(i)) continue;
+        if (isGC(i) && gcNow <= rep.gcMax) continue;      // no regales un Game Changer válido
+        if (cards[i][RANK] < 400) continue;               // staple muy jugado: no se toca
+        if (rep.included.some(co => co.cards.includes(i) && co.b3.st !== 'bad')) continue;
+        const hurts = rolesHit(i).some(k => roleCount[k] <= rep.roles[k].min);
+        if (!hurts) return i;
+      }
+      return -1;
+    };
+    let guard = 0;
+    while (steps.length < o.maxSwaps && guard++ < 30) {
+      const low = roleKeys.map(k => rep.roles[k]).filter(r => roleCount[r.k] < r.min).sort((a, b) => (roleCount[a.k] - a.min) - (roleCount[b.k] - b.min));
+      if (!low.length) break;
+      const r = low[0];
+      const s = suggest(rep, r.k, 1, { budget: o.perCard, left, exclude: exclude() });
+      const c = nextCut();
+      if (!s.length || c < 0) break;
+      take(c, s[0], 'faltan ' + r.label.toLowerCase(), 'role');
+    }
+    // 3) combos a una carta, si sobra presupuesto
+    groupAlmost(rep).filter(x => (x.win || x.infinite) && x.st === 'ok' && !add.has(x.m) && !(isGC(x.m))).slice(0, 2).forEach(x => {
+      if (steps.length >= o.maxSwaps || !affordable(x.m, o.perCard, left)) return;
+      const c = nextCut(); if (c < 0) return;
+      take(c, x.m, 'completa combo con ' + x.best.cards.filter(i => i !== x.m).map(i => cards[i][N]).join(' + '), 'combo');
+    });
+    const spent = steps.reduce((a, s) => a + s.cost, 0);
+    return { steps, spent, left, cut, add, overBudget: o.total > 0 && spent > o.total * 100 };
+  }
+
+  // Slug al estilo EDHREC: "Muldrotha, the Gravetide" -> "muldrotha-the-gravetide"
+  function edhrecSlug(idxs) {
+    const one = i => cards[i][N].split(' // ')[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 -]/g, '').trim().replace(/\s+/g, '-');
+    return idxs.map(one).sort().join('-');
+  }
+  // Compara la lista con los datos de EDHREC de su comandante
+  function edhrecCompare(rep, doc, o) {
+    o = o || {};
+    const total = doc.decks || (doc.cards[0] && doc.cards[0][2]) || 1;
+    const rows = [];
+    doc.cards.forEach(([name, n, pot, syn]) => {
+      const i = find(name); if (i < 0) return;
+      rows.push({ i, incl: n / (pot || total), syn: syn || 0, n });
+    });
+    const known = new Map(rows.map(r => [r.i, r]));
+    const nonBasic = rep.main.filter(i => !(cards[i][TB] & T.basic));
+    const inList = nonBasic.filter(i => known.has(i));
+    const missing = rows.filter(r => !rep.inDeck.has(r.i) && subset(cards[r.i][CI], rep.ci) && !(cards[r.i][FLAGS] & 2))
+      .filter(r => !((cards[r.i][ROLES] & (R.mld | R.extra)) && rep.bracket <= 3))
+      .filter(r => affordable(r.i, o.budget))
+      .sort((a, b) => b.incl - a.incl);
+    const rare = nonBasic.filter(i => !isLand(i) && (!known.has(i) || known.get(i).incl < 0.05));
+    const synAvg = inList.length ? inList.reduce((a, i) => a + known.get(i).syn, 0) / inList.length : 0;
+    return { total, rows: rows.length, overlap: inList.length, nonBasic: nonBasic.length, missing, rare, synAvg, partial: !!doc.partial };
+  }
+
+  // Agrupa los combos "a una carta" por la carta que falta
+  function groupAlmost(rep) {
+    const g = new Map();
+    rep.almost.forEach(c => {
+      let x = g.get(c.missing);
+      if (!x) g.set(c.missing, x = { m: c.missing, combos: [], pop: 0, st: 'ok', win: false, infinite: false });
+      x.combos.push(c); x.pop = Math.max(x.pop, c.pop);
+      x.win = x.win || c.win; x.infinite = x.infinite || c.infinite;
+      const order = { ok: 0, warn: 1, bad: 2 };
+      if (order[c.b3.st] > order[x.st]) x.st = c.b3.st;
+    });
+    return [...g.values()].map(x => {
+      x.gc = isGC(x.m); x.best = x.combos.slice().sort((a, b) => (b.win - a.win) || (b.infinite - a.infinite) || (b.pop - a.pop))[0];
+      if (x.gc && rep.gcs.length >= rep.gcMax && x.st === 'ok') x.st = 'warn';
+      return x;
+    }).sort((a, b) => (b.pop * (b.win || b.infinite ? 2 : 1)) - (a.pop * (a.win || a.infinite ? 2 : 1)));
+  }
+
+  function prosCons(rep) {
+    const pros = [], cons = [];
+    const r = rep.roles;
+    Object.values(r).forEach(x => {
+      if (x.st === 'ok') pros.push(`${x.label} en rango (${x.n}, objetivo ${x.min}–${x.max}).`);
+      else if (x.st === 'low') cons.push(`Faltan ${x.label.toLowerCase()}: ${x.n} de ${x.min}–${x.max} recomendadas.`);
+      else cons.push(`Exceso de ${x.label.toLowerCase()}: ${x.n} (máx. ${x.max}); hay espacio para otras piezas.`);
+    });
+    if (rep.avgMV <= 3.0) pros.push(`Curva ágil: valor de maná medio ${rep.avgMV.toFixed(2)}.`);
+    else if (rep.avgMV >= 3.6) cons.push(`Curva pesada: valor de maná medio ${rep.avgMV.toFixed(2)}; arrancarás lento.`);
+    const winC = rep.included.filter(c => (c.win || c.infinite) && c.b3.st !== 'bad');
+    if (winC.length) pros.push(`${winC.length} combo${winC.length > 1 ? 's' : ''} ganador${winC.length > 1 ? 'es' : ''} compatible${winC.length > 1 ? 's' : ''} con B${rep.bracket}: cierras partidas en un gran turno.`);
+    else cons.push('Sin combos ganadores detectados: depende de daño de combate o valor acumulado para cerrar.');
+    if (rep.almost.length) pros.push(`${rep.almost.length} combos a una carta de distancia: buen margen para mejorar.`);
+    if (rep.gcMax !== Infinity && rep.gcs.length < rep.gcMax) cons.push(`Usas ${rep.gcs.length} de ${rep.gcMax} Game Changers: tienes cupo de potencia sin usar.`);
+    if (rep.gcs.length > rep.gcMax) cons.push(`Te pasas de Game Changers (${rep.gcs.length}/${rep.gcMax}): el mazo es Bracket 4 tal como está.`);
+    const lowC = rep.mana.filter(m => m.st === 'low');
+    if (lowC.length) cons.push(`Fuentes cortas de ${lowC.map(m => m.c).join(', ')} para tu demanda de símbolos.`);
+    else if (rep.mana.length > 1) pros.push('Base de maná equilibrada con tu demanda de colores.');
+    if (Math.abs(rep.roles.land.n - rep.landRec) >= 3) cons.push(`Con esta curva y rampa sugerimos ~${rep.landRec} tierras (tienes ${rep.roles.land.n}).`);
+    return { pros, cons };
+  }
+
+  // Simulación de manos
+  function deckArray(rep) {
+    const a = [];
+    rep.main.forEach(i => { for (let q = 0; q < rep.qty.get(i); q++) a.push(i); });
+    return a;
+  }
+  function shuffle(a, rnd) { for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; }
+  function simulate(rep, n) {
+    const base = deckArray(rep); let keep = 0, ramp2 = 0, land4 = 0, draw4 = 0, screw = 0, flood = 0;
+    const rnd = Math.random;
+    for (let t = 0; t < n; t++) {
+      const d = shuffle(base.slice(), rnd);
+      const hand = d.slice(0, 7);
+      const l = hand.filter(isLand).length;
+      if (l >= 2 && l <= 4) keep++;
+      if (l <= 1) screw++; if (l >= 6) flood++;
+      const byT2 = d.slice(0, 8), byT4 = d.slice(0, 10);
+      if (byT2.some(i => !isLand(i) && has(i, R.ramp) && cards[i][MV] <= 2)) ramp2++;
+      if (byT4.filter(isLand).length >= 4) land4++;
+      if (byT4.some(i => !isLand(i) && has(i, R.draw))) draw4++;
+    }
+    const p = x => x / n;
+    return { keep: p(keep), ramp2: p(ramp2), land4: p(land4), draw4: p(draw4), screw: p(screw), flood: p(flood) };
+  }
+
+  function exportList(rep, adds, cuts) {
+    const out = [];
+    rep.cmds.forEach(i => out.push(`1 ${cards[i][N]} *CMDR*`));
+    rep.main.forEach(i => { if (!cuts.has(i)) out.push(`${rep.qty.get(i)} ${cards[i][N]}`); });
+    adds.forEach(i => out.push(`1 ${cards[i][N]}`));
+    return out.join('\n');
+  }
+
+  const api = { init, parse, analyze, suggestName, groupAlmost, autoPlan, edhrecSlug, edhrecCompare, priceOf, setPriceSource: s => { priceSrc = s; }, affordable, cutCandidates, suggest, gcAdvice, replacementFor, prosCons, simulate, exportList, find, comboInfo,
+    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle };
+export default api;
+export const DeckEngine = api;
