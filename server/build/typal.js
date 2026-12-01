@@ -28,9 +28,10 @@ export function typeRefs(text, name, allTypes) {
 // reducerScope: alcance de un reductor de coste ('@creature', '@colorless', '@artifact', '@instant',
 // '@noncreature', '@any'); '' si no reduce o si reduce un tipo de criatura (eso ya va en typeRefs).
 export function reducerScope(text) {
-  const m = String(text || '').match(/(?:^|[.\n]\s*)([^.\n]*?)\bspells? you cast[^.\n]*?\bcosts? \{\d+\} less/i);
+  const m = String(text || '').match(/(?:^|[.\n]\s*)([^.\n]*?)\bspells?\b[^.\n]*?\bcosts? \{\d+\} less/i);
   if (!m) return '';
-  const q = m[1].toLowerCase();
+  if (/chosen type/i.test(m[0])) return '@chosen';   // Urza's Incubator, Herald's Horn…
+  const q = m[1].split(',').pop().toLowerCase();   // solo la cláusula que califica a «spells»
   if (/noncreature/.test(q)) return '@noncreature';
   if (/creature/.test(q)) return '@creature';
   if (/colorless/.test(q)) return '@colorless';

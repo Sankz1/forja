@@ -64,3 +64,10 @@ test('reductor según su alcance: el de criaturas vale en un mazo de criaturas; 
   assert.match(r.syn.get(id('Reductor General')).why, /reductor de coste \(criaturas\)/);
   assert.ok(E.synergyOf(r, id('Reductor Incoloro')).s < 0.6);
 });
+
+test('reductor del tipo elegido vale como tribal si el mazo tiene tribu', () => {
+  const r = dragons();
+  const x = E.synergyOf(r, id('Reductor Elegido'));
+  assert.ok(x.s >= 0.9); assert.match(x.why, /tipo elegido/);
+  assert.ok(E.synergyOf(E.analyze(E.parse(deckText()), { bracket: 3 }), id('Reductor Elegido')).s < 0.6);
+});

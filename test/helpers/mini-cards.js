@@ -42,6 +42,7 @@ export function makeDb() {
   for (let k = 0; k < 14; k++) add('Dragon Mazo ' + k, 6, T.creature, 0, { rank: 13000 + k, sub: 'Dragon' });
   add('Reductor Dragon', 2, T.creature, R.reducer, { rank: 12500, sub: 'Human', ref: 'Dragon' });
   add('Reductor General', 3, T.artifact, R.reducer, { rank: 12600, ref: '@creature' });
+  add('Reductor Elegido', 3, T.artifact, R.reducer, { rank: 12660, ref: '@chosen' });
   add('Reductor Incoloro', 2, T.artifact, R.reducer, { rank: 12650, ref: '@colorless' });
   add('Apoyo Dragon', 3, 8, 0, { rank: 12700, ref: 'Dragon' });
   add('Robo Dragon', 2, T.creature, R.draw, { rank: 3500, sub: 'Dragon' });

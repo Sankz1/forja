@@ -41,5 +41,8 @@ test('reducerScope: a qué hechizos aplica el reductor', () => {
   assert.equal(reducerScope('Noncreature spells you cast cost {1} less to cast.'), '@noncreature');
   assert.equal(reducerScope('Spells you cast cost {1} less to cast.'), '@any');
   assert.equal(reducerScope('Dragon spells you cast cost {1} less to cast.'), '');
+  assert.equal(reducerScope('Whenever this creature attacks, instant and sorcery spells you cast this turn cost {1} less to cast.'), '@instant');
+  assert.equal(reducerScope('Creature spells of the chosen type cost {2} less to cast.'), '@chosen');
+  assert.equal(reducerScope('Creature spells you cast of the chosen type cost {1} less to cast.'), '@chosen');
   assert.equal(reducerScope('Draw a card.'), '');
 });

@@ -181,6 +181,7 @@
       if (refs.includes(t)) up(has(i, R.reducer) ? 0.9 : 0.8, has(i, R.reducer) ? 'reductor de coste (' + t + ')' : 'apoya a ' + t);
     }
     // reductor general: vale si el mazo tiene bastantes hechizos de su alcance (12+)
+    if (has(i, R.reducer) && scopeOf(i) === '@chosen' && ctx.tribe.types.length) up(0.9, 'reductor de coste (tipo elegido: ' + ctx.tribe.types[0] + ')');
     if (has(i, R.reducer)) { const sc = scopeOf(i); if (sc && (ctx.scope[sc] || 0) >= 12) up(0.65, 'reductor de coste (' + SCOPE_ES[sc] + ')'); else up(0.4, 'reductor de coste poco útil aquí'); }
     if (ctx.synergy) {
       const v = ctx.synergy.get(i) || 0, inc = (ctx.synergy.incl && ctx.synergy.incl.get(i)) || 0;
@@ -401,7 +402,8 @@
     const g = goalOf(rep.plan), th = themeOf(rep.plan);
     const cheap = i => (g && g.id === 'ramp' && roleKey === 'ramp' && cards[i][MV] <= 2 ? 0 : 1);
     const ts = i => (th ? th.score.get(i) || 0 : 0);
-    const sb = i => (rep.synCtx ? Math.round(synOf(rep.synCtx, i).s * 2) : 0);   // tramos de sinergia: 0, 1, 2
+    const sbMap = new Map(out.map(i => [i, rep.synCtx ? Math.round(synOf(rep.synCtx, i).s * 2) : 0]));
+    const sb = i => sbMap.get(i);   // tramos de sinergia: 0, 1, 2
     out.sort((a, b) => (cheap(a) - cheap(b)) || (ts(b) - ts(a)) || (sb(b) - sb(a)) || (cards[a][RANK] - cards[b][RANK]));
     return out.slice(0, n || 8);
   }
