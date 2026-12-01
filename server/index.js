@@ -3,7 +3,7 @@ import { resolveDataDir, ensureDirs, HOST, PORT } from './config.js';
 import { scheduleRefresh } from './refresh.js';
 
 const dataDir = resolveDataDir();
-const app = createApp({ dataDir });
+const app = createApp({ dataDir, onShutdown: () => { app.locals.ctx.refresher?.stop?.(); process.exit(0); } });
 const server = app.listen(PORT, HOST);
 
 server.on('error', err => {

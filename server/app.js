@@ -10,7 +10,7 @@ import { imgSlug, getImage, prefetchImages, PREFETCH_MAX, SIZES } from './images
 const WEB_DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 
 // opts: { dataDir, webDist?, fetchFn?, refresher?, setup?(app, ctx) } - tareas posteriores montan rutas via setup o sobre la app devuelta.
-export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch, refresher } = {}) {
+export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch, refresher, onShutdown } = {}) {
   const app = express();
   const p = paths(dataDir);
   // refresher (scheduleRefresh) puede asignarse después en ctx.refresher
@@ -28,6 +28,22 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
     if (!ctx.refresher) return res.status(503).json({ error: 'refresco no disponible' });
     if (!ctx.refresher.run()) return res.status(409).json({ error: 'ya hay un refresco en curso' });
     res.status(202).json({ started: true });
+  });
+
+  // Apagado local: solo loopback y Host exacto (evita DNS rebinding / peticiones de otras webs)
+  app.post('/api/shutdown', (req, res) => {
+    const addr = req.socket.remoteAddress;
+    const port = req.socket.localPort;
+    const loopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+    const hostOk = req.headers.host === `127.0.0.1:${port}` || req.headers.host === `localhost:${port}`;
+    if (!loopback || !hostOk) return res.status(403).json({ error: 'prohibido' });
+    res.on('finish', () => {
+      const server = req.socket.server;
+      server.close(() => {});
+      server.closeAllConnections?.();
+      if (onShutdown) onShutdown();
+    });
+    res.set('Connection', 'close').json({ ok: true });
   });
 
   app.get('/api/edhrec/:slug/:bracket', async (req, res) => {
