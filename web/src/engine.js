@@ -23,6 +23,19 @@
     { k: 'protection', label: 'Protección / counters', min: 3, max: 7 },
     { k: 'recursion', label: 'Recursión', min: 2, max: 6 }
   ];
+  // Objetivos del plan de juego: sustituyen rangos de ROLE_INFO
+  const GOALS = [
+    { id: 'ramp', label: 'Rampa rápida', ranges: { ramp: [14, 18] }, landDelta: -1 },
+    { id: 'draw', label: 'Más robo', ranges: { draw: [13, 18] } },
+    { id: 'control', label: 'Control', ranges: { removal: [10, 14], wipe: [3, 5], protection: [5, 9] } },
+    { id: 'protect', label: 'Proteger al comandante', ranges: { protection: [6, 10] } }
+  ];
+  const goalOf = plan => (plan && plan.kind === 'goal' ? GOALS.find(g => g.id === plan.id) : null) || null;
+  const themeOf = plan => (plan && plan.kind === 'theme' && plan.score ? plan : null);
+  function rangesFor(plan) {
+    const g = goalOf(plan);
+    return g ? ROLE_INFO.map(r => (g.ranges[r.k] ? { ...r, min: g.ranges[r.k][0], max: g.ranges[r.k][1] } : r)) : ROLE_INFO;
+  }
   const TAGS = {
     R: { label: 'Ruthless', es: 'Despiadado', level: 4 },
     S: { label: 'Spicy', es: 'Picante', level: 3 },
@@ -167,7 +180,7 @@
   }
 
   function analyze(parsed, opts) {
-    opts = Object.assign({ bracket: 3, budget: 0, commanders: null }, opts || {});
+    opts = Object.assign({ bracket: 3, budget: 0, commanders: null, plan: null }, opts || {});
     const cmds = (opts.commanders && opts.commanders.length ? opts.commanders : parsed.commanders).filter(i => i >= 0);
     const deckIdx = [], qty = new Map();
     parsed.list.forEach(e => { qty.set(e.idx, e.qty); deckIdx.push(e.idx); });
@@ -180,7 +193,7 @@
 
     // Roles
     const roles = {};
-    ROLE_INFO.forEach(r => {
+    rangesFor(opts.plan).forEach(r => {
       const pred = r.k === 'land' ? isLand : r.k === 'protection' ? (i => has(i, R.protection) || has(i, R.counter)) : (i => !isLand(i) && has(i, R[r.k]));
       const list = main.filter(pred);
       const n = count(pred);
@@ -212,7 +225,7 @@
       return { c, k, pips: pips[k], share, sources: Math.round(sources[k] * 10) / 10, want, st: sources[k] + 0.01 < want * 0.85 ? 'low' : 'ok' };
     }).filter(Boolean);
     const rampN = roles.ramp.n;
-    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, rampN - 10) * 0.5)));
+    const landRec = Math.max(33, Math.min(40, Math.round(31 + avgMV * 2.2 - Math.max(0, rampN - 10) * 0.5) + ((goalOf(opts.plan) || {}).landDelta || 0)));
 
     // Reglas de Bracket
     const gcs = deckIdx.filter(isGC);
@@ -263,7 +276,7 @@
     if (gcs.length || included.some(c => c.infinite || c.win) || avgMV < 2.6) est = 3;
     if (gcs.length > 3 || mld.length || twoEarly.length) est = 4;
 
-    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax };
+    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax, plan: opts.plan || null };
   }
 
   // Puntuación de corte: alta = mejor candidato a salir
@@ -316,7 +329,10 @@
       if (opts.exclude && opts.exclude.has(i)) continue;
       out.push(i);
     }
-    out.sort((a, b) => cards[a][RANK] - cards[b][RANK]);
+    const g = goalOf(rep.plan), th = themeOf(rep.plan);
+    const cheap = i => (g && g.id === 'ramp' && roleKey === 'ramp' && cards[i][MV] <= 2 ? 0 : 1);
+    const ts = i => (th ? th.score.get(i) || 0 : 0);
+    out.sort((a, b) => (cheap(a) - cheap(b)) || (ts(b) - ts(a)) || (cards[a][RANK] - cards[b][RANK]));
     return out.slice(0, n || 8);
   }
 
@@ -528,6 +544,6 @@
   }
 
   const api = { init, parse, analyze, suggestName, groupAlmost, autoPlan, edhrecSlug, edhrecCompare, priceOf, setPriceSource: s => { priceSrc = s; }, affordable, cutCandidates, suggest, gcAdvice, replacementFor, prosCons, simulate, exportList, find, comboInfo,
-    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle };
+    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle, GOALS };
 export default api;
 export const DeckEngine = api;
