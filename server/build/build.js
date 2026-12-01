@@ -216,7 +216,9 @@ export async function readTimestamp(spellbookPath) {
       { signal: ac.signal }
     );
   } catch (e) {
-    if (!(found && e.name === 'AbortError')) throw e;
+    // Con el valor ya leído, cortar la lectura puede acabar en AbortError o, según quién cierre
+    // antes, en ERR_STREAM_PREMATURE_CLOSE: ambos son el corte esperado, no un fallo.
+    if (!(found && (e.name === 'AbortError' || e.code === 'ERR_STREAM_PREMATURE_CLOSE'))) throw e;
   }
   if (!found) throw new Error('spellbook sin timestamp');
   return value;

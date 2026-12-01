@@ -172,3 +172,12 @@ test('readTimestamp: primer valor, sin timestamp y gzip roto rechazan', async ()
   await assert.rejects(readTimestamp(broken));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('readTimestamp: estable al cortar la lectura (sin "Premature close" intermitente)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-ts-'));
+  const f = path.join(dir, 's.json.gz');
+  fs.writeFileSync(f, zlib.gzipSync(JSON.stringify({ timestamp: '2026-11-29T00:00:00Z', variants: Array.from({ length: 50 }, (_, i) => ({ id: String(i) })) })));
+  const errs = [];
+  for (let k = 0; k < 500; k++) { try { assert.equal(await readTimestamp(f), '2026-11-29T00:00:00Z'); } catch (e) { errs.push(e.code || e.message); } }
+  assert.deepEqual(errs, []);
+});
