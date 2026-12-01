@@ -52,11 +52,16 @@ export async function loadThemes(state, E, { onChange } = {}) {
   let doc;
   try { doc = await getJson('/api/edhrec/' + encodeURIComponent(slug) + '/' + state.bracket); } catch { doc = undefined; }
   if (!state.themes || state.themes.slug !== slug) return;
-  const list = doc && Array.isArray(doc.themes) ? doc.themes.filter(t => t && t.slug).slice().sort((a, b) => b.count - a.count).slice(0, MAX_THEMES) : [];
+  const all = doc && Array.isArray(doc.themes) ? doc.themes.filter(t => t && t.slug).slice().sort((a, b) => b.count - a.count) : [];
+  const list = all.slice(0, MAX_THEMES);
   state.themes = { slug, status: doc === undefined ? 'error' : list.length ? 'ok' : 'none', list };
   const gp = state.gameplan;
-  if (gp && gp.kind === 'theme' && state.themes.status !== 'error' && state.gameplanSlug === slug) {
-    const t = list.find(x => x.slug === gp.id);
+  if (gp && gp.kind === 'theme' && !gp.score && state.themes.status === 'error' && state.gameplanSlug === slug) {
+    state.gameplan = { ...gp, error: true };   // sin EDHREC: el tema guardado se conserva pero no ajusta nada
+  } else if (gp && gp.kind === 'theme' && state.themes.status !== 'error' && state.gameplanSlug === slug) {
+    // existe aunque haya caído fuera del top: se conserva y se añade su chip
+    const t = all.find(x => x.slug === gp.id);
+    if (t && !list.includes(t)) list.push(t);
     if (!t) { state.gameplan = null; state.plan = null; save(slug, null); }
     else if (!gp.score) { if (onChange) onChange(); await loadScore(state, E, { id: gp.id, name: t.name }, onChange); return; }
   }
@@ -74,3 +79,6 @@ export async function setPlan(state, E, sel, { onChange } = {}) {
   state.gameplan = { kind: 'theme', id: sel.id, name: sel.name, score: null };
   await loadScore(state, E, sel, onChange);
 }
+
+// El análisis actual se hizo con otro plan (p. ej. el tema llegó mientras se veía otra vista)
+export const planStale = state => !!state.rep && state.rep.plan !== (state.gameplan || null);

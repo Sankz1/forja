@@ -1,13 +1,13 @@
 // Vista "Mejoras" (#mejoras): plan automático con presupuesto, ajuste de Game Changers, combos a una
 // carta, huecos por función y candidatas a salir. Portada de viewImprove/planHtml en ART/app.js.
 import { registerView, renderDock, run, currentView } from '../ui/shell.js';
-import { loadThemes, setPlan } from '../gameplan.js';
+import { loadThemes, setPlan, planStale } from '../gameplan.js';
 import { esc, money, cardRow, toast, prefetchImgs, ST_ES } from '../ui/common.js';
 
 // Nombre visible del plan de juego elegido
 function planName(state, E) {
   const g = state.gameplan;
-  if (!g) return '';
+  if (!g || (g.kind === 'theme' && !g.score)) return '';
   return g.kind === 'goal' ? (E.GOALS.find(x => x.id === g.id) || {}).label || '' : g.name;
 }
 
@@ -23,7 +23,7 @@ function selectorHtml(state, E) {
   else if (th.status === 'none') themes = '<p class="note">EDHREC no tiene temas para este comandante.</p>';
   else themes = '<div class="filt" role="group" aria-label="Temas del comandante">' + th.list.map(t => chip('data-gtheme="' + esc(t.slug) + '" data-gname="' + esc(t.name) + '"', t.name, on('theme', t.slug))).join('') + '</div>';
   let status = '';
-  if (g && g.kind === 'theme' && !g.score) status = g.error ? '<p class="note tbad">No se pudieron cargar las cartas del tema ' + esc(g.name) + '. Vuelve a elegirlo para reintentar.</p>' : '<p class="note" role="status">Cargando cartas del tema ' + esc(g.name) + '…</p>';
+  if (g && g.kind === 'theme' && !g.score) status = g.error ? '<p class="note tbad">' + (th && th.status === 'error' ? 'El tema ' + esc(g.name) + ' no está disponible sin EDHREC: las mejoras no lo tienen en cuenta.' : 'No se pudieron cargar las cartas del tema ' + esc(g.name) + '. Vuelve a elegirlo para reintentar.') + '</p>' : '<p class="note" role="status">Cargando cartas del tema ' + esc(g.name) + '…</p>';
   return '<section class="panel gameplan"><div class="ph"><h2>Plan de juego</h2></div><div class="pb">' +
     '<p class="sub">Elige cómo quieres jugar el mazo y las mejoras se adaptan. Presupuesto, bracket y Game Changers siguen mandando.</p>' +
     '<div class="filt" role="group" aria-label="Objetivo">' + chip('data-gnone="1"', 'Ninguno', !g) + E.GOALS.map(x => chip('data-ggoal="' + x.id + '"', x.label, on('goal', x.id))).join('') + '</div>' +
@@ -97,9 +97,10 @@ function render(state, E) {
 const refresh = () => { if (currentView() === 'mejoras') run({ quiet: true }); };
 
 function bind(root, state, E, { signal }) {
+  if (planStale(state)) { queueMicrotask(refresh); return; }
   prefetchImgs([...root.querySelectorAll('[data-card]')].map(b => +b.dataset.card), 'small');
   const slug = state.rep.cmds.length ? E.edhrecSlug(state.rep.cmds) : '';
-  if (!state.themes || state.themes.slug !== slug) loadThemes(state, E, { onChange: refresh });
+  if (slug && (!state.themes || state.themes.slug !== slug)) loadThemes(state, E, { onChange: refresh });
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-gnone],[data-ggoal],[data-gtheme]');
     if (!b) return;

@@ -124,3 +124,36 @@ test('setPlan tema: fallo de red deja el tema sin score y marca error', async ()
   assert.equal(s.gameplan.error, true);
   assert.equal(changed, 1);
 });
+
+// ---- Revisión final ----
+const { planStale } = await import('../web/src/gameplan.js');
+
+test('sin conexión con tema guardado: queda marcado como error, no cargando', async () => {
+  mem.set(KEY, JSON.stringify({ kind: 'theme', id: 't9', name: 'T9' }));
+  routes[`/api/edhrec/${SLUG}/3`] = new Error('red caída');
+  const s = mkState(); restorePlan(s, E, cmds());
+  await loadThemes(s, E, {});
+  assert.equal(s.themes.status, 'error');
+  assert.equal(s.gameplan.error, true);
+  assert.equal(mem.has(KEY), true);
+});
+
+test('tema guardado fuera del top 8 pero existente: se conserva y se añade su chip', async () => {
+  mem.set(KEY, JSON.stringify({ kind: 'theme', id: 't0', name: 'T0' }));
+  routes[`/api/edhrec-theme/${SLUG}/t0`] = [200, themePage];
+  const s = mkState(); restorePlan(s, E, cmds());
+  await loadThemes(s, E, {});
+  assert.equal(s.gameplan.id, 't0');
+  assert.ok(s.gameplan.score instanceof Map);
+  assert.ok(s.themes.list.some(t => t.slug === 't0'));
+  assert.equal(mem.has(KEY), true);
+});
+
+test('planStale: el análisis no lleva el plan actual', () => {
+  const s = mkState();
+  assert.equal(planStale(s), false);
+  s.gameplan = { kind: 'goal', id: 'ramp' };
+  assert.equal(planStale(s), true);
+  s.rep = E.analyze(E.parse(deckText()), { bracket: 3, plan: s.gameplan });
+  assert.equal(planStale(s), false);
+});
