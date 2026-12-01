@@ -6,11 +6,11 @@
 import E from '../engine.js';
 import { state } from '../state.js';
 import { esc, money, price, rolesOf, sfLink, cardImg, oracleHtml, comboCard, ensureTexts, addsCost, toast } from './common.js';
-import { toggleCard } from './shell.js';
+import { toggleCard, renderView, currentView } from './shell.js';
 
 const C = E.col;
 const RARITY = { c: 'común', u: 'infrecuente', r: 'rara', m: 'mítica', s: 'especial', b: 'bonus' };
-let box = null, current = -1, opener = null;
+let box = null, current = -1, opener = null, textsFailed = false;
 
 function body(i) {
   const c = E.cards[i], tx = state.texts && state.texts[i], r = state.rep;
@@ -30,7 +30,7 @@ function body(i) {
       '<div class="mstat">' + status + '</div>' +
       '<h2 id="mTitle">' + esc(c[C.N]) + '</h2>' +
       '<p class="mtype">' + typeLine + '</p>' +
-      '<div class="oracle">' + (tx ? oracleHtml(tx[1]) + (tx[2] ? '<b class="mpt">' + esc(tx[2].replace(/^L/, 'Lealtad ').replace(/^D/, 'Defensa ')) + '</b>' : '') : '<span class="loadtxt">Cargando texto…</span>') + '</div>' +
+      '<div class="oracle">' + (tx ? oracleHtml(tx[1]) + (tx[2] ? '<b class="mpt">' + esc(tx[2].replace(/^L/, 'Lealtad ').replace(/^D/, 'Defensa ')) + '</b>' : '') : '<span class="loadtxt">' + (textsFailed ? 'No se pudo cargar el texto.' : 'Cargando texto…') + '</span>') + '</div>' +
       '<dl class="facts">' +
         '<dt>Funciones</dt><dd>' + esc(rolesOf(i).join(', ') || '—') + '</dd>' +
         '<dt>Precio</dt><dd>TCGplayer ' + (tcg >= 0 ? money(tcg) : '—') + ' · Card Kingdom ' + (ck >= 0 ? money(ck) : '—') + '</dd>' +
@@ -53,18 +53,23 @@ function paint(i) {
   const scroll = box.querySelector('.mpanel').scrollTop;
   box.querySelector('.mbody').innerHTML = body(i);
   box.querySelector('.mpanel').scrollTop = scroll;
+  // el repintado destruye el botón enfocado: el foco vuelve al diálogo (si no, Esc y Tab dejan de funcionar)
+  if (current >= 0 && !box.hidden && !box.contains(document.activeElement)) box.querySelector('.mclose').focus({ preventScroll: true });
 }
 
 export function openCard(i, from) {
   install();
-  const wasOpen = current >= 0;
+  const wasOpen = current >= 0, other = wasOpen && i !== current;
   current = i;
   if (!wasOpen) opener = from || document.activeElement;
   paint(i);
   box.hidden = false;
   document.body.classList.add('modal-open');
-  if (!wasOpen) { box.querySelector('.mpanel').scrollTop = 0; box.querySelector('.mclose').focus(); }
-  if (!state.texts) ensureTexts().then(() => { if (current === i) paint(i); });
+  if (!wasOpen || other) { box.querySelector('.mpanel').scrollTop = 0; box.querySelector('.mclose').focus(); }
+  if (!state.texts) {
+    textsFailed = false;
+    ensureTexts().then(t => { textsFailed = !t; if (current === i) paint(i); });
+  }
 }
 
 export function closeCard() {
@@ -94,6 +99,7 @@ function install() {
       const i = +(t.dataset.mcut || t.dataset.madd);
       if (t.dataset.madd && !state.adds.has(i) && state.total && addsCost() + Math.max(0, E.priceOf(i)) > state.total * 100) toast('Ojo: superas el presupuesto total');
       toggleCard(t.dataset.mcut ? state.cuts : state.adds, t.dataset.mcut ? 'cut' : 'add', i);
+      if (currentView() !== 'mazo') renderView();   // toggleCard ya repinta Mazo; el resto, aquí (como el original)
       paint(current);
       const again = box.querySelector(t.dataset.mcut ? '[data-mcut]' : '[data-madd]');
       if (again) again.focus();
@@ -101,12 +107,15 @@ function install() {
     }
     if (t.dataset.card && +t.dataset.card !== current) openCard(+t.dataset.card);   // pieza de un combo
   });
-  box.addEventListener('keydown', e => {
+  // En document y no en el diálogo: funciona aunque el foco se haya perdido
+  document.addEventListener('keydown', e => {
+    if (current < 0) return;
     if (e.key === 'Escape') { e.preventDefault(); closeCard(); return; }
     if (e.key !== 'Tab') return;
     const f = focusables(); if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   // Si el foco se escapa (clic fuera con teclado, etc.), vuelve al diálogo

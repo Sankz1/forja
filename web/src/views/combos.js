@@ -13,7 +13,6 @@ function render(state, E) {
   const chips = FILTERS.map(([k, l]) => '<button class="chip" type="button" data-cf="' + k + '" aria-pressed="' + (f === k) + '">' + l + ' <span class="cn">' + r.included.filter(c => inFilter(c, k)).length + '</span></button>').join('');
   const cmdCombos = r.included.filter(c => c.cards.some(i => r.cmds.includes(i))).length;
   const shown = list.slice(0, 60);
-  prefetchImgs(shown.flatMap(c => c.cards), 'small');
   return '<div class="vhead"><h2>Combos en tu lista <span class="num">' + r.included.length + '</span></h2>' +
     '<p class="sub">' + cmdCombos + ' usan a tu comandante. Fuente: Commander Spellbook, exportación del ' + esc((E.meta.spellbook || '').slice(0, 10)) + '.</p></div>' +
     '<div class="filt" role="group" aria-label="Filtrar combos">' + chips + '</div>' +
@@ -21,6 +20,7 @@ function render(state, E) {
 }
 
 function bind(root, state, E, { signal }) {
+  prefetchImgs([...root.querySelectorAll('[data-card]')].map(b => +b.dataset.card), 'small');
   root.addEventListener('click', e => {
     const t = e.target.closest('button[data-cf]'); if (!t) return;
     state.comboFilter = t.dataset.cf;

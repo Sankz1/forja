@@ -44,7 +44,6 @@ function probHtml(s) {
 
 function render(state, E) {
   if (!state.hand.length) deal(state, E);
-  prefetchImgs(deckCards(state), 'normal');
   const s = cache.get(deckKey(state.rep));
   if (s) state.sim = s;
   return '<div class="grid2 manos">' +
@@ -57,6 +56,7 @@ function render(state, E) {
 }
 
 function bind(root, state, E, { signal }) {
+  prefetchImgs(deckCards(state), 'normal');   // manos nuevas: imágenes ya en caché
   const paintHand = () => { root.querySelector('#hand').innerHTML = handHtml(state, E); };
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;

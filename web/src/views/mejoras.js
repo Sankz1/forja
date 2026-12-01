@@ -26,8 +26,7 @@ const sec = (title, sub, inner, cls) => '<section class="panel' + (cls ? ' ' + c
 
 function render(state, E) {
   const r = state.rep, C = E.col, opts = { budget: state.budget };
-  const shown = [];
-  const row = (i, o) => { shown.push(i); return cardRow(i, o); };
+  const row = cardRow;
   let html = planHtml(state, E, row);
   // 1. Game Changers
   const g = E.gcAdvice(r, opts);
@@ -54,11 +53,11 @@ function render(state, E) {
   // 4. Cortes
     sec('Candidatas a salir', 'Cartas que aportan menos según rol, coste, uso en EDHREC y combos.', '<div class="cards one">' + E.cutCandidates(r, 8).map(x => row(x.i, { why: x.why.join(', ') })).join('') + '</div>') +
   '</div>';
-  prefetchImgs(shown, 'small');
   return '<div class="mejoras">' + html + '</div>';
 }
 
 function bind(root, state, E, { signal }) {
+  prefetchImgs([...root.querySelectorAll('[data-card]')].map(b => +b.dataset.card), 'small');
   root.addEventListener('click', e => {
     if (!e.target.closest('#useplan')) return;
     state.adds.clear(); state.cuts.clear();

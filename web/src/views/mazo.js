@@ -64,6 +64,8 @@ function groups(r, E) {
   return order.filter(k => g.has(k)).map(k => ({ k, label: label(k), list: g.get(k).sort(sortFn), n: g.get(k).reduce((a, i) => a + (r.qty.get(i) || 1), 0) }));
 }
 
+// Las primeras EAGER imágenes (lo visible al abrir) se piden ya; el resto, al acercarse con el scroll.
+const EAGER = 30;
 function tile(i, state, E, o = {}) {
   const r = state.rep, C = E.col, c = E.cards[i], f = visFlags(r, E);
   const cut = state.cuts.has(i), isCmd = r.cmds.includes(i);
@@ -78,7 +80,7 @@ function tile(i, state, E, o = {}) {
   if (f.combo.has(i)) badges.push('<span class="vb co" title="Pieza de un combo de tu lista">Combo</span>');
   if (f.bad.has(i)) badges.push('<span class="vb bad">Rompe B' + r.bracket + '</span>');
   const stamp = cut ? '<span class="vstamp">CORTAR</span>' : o.add ? '<span class="vstamp add">AÑADIR</span>' : '';
-  const face = VIS.real ? cardImg(i, 'small') : drawnCard(i);
+  const face = VIS.real ? cardImg(i, 'small', '', o.eager) : drawnCard(i);
   let btn = '';
   if (o.add) btn = '<button class="tbtn2 undo" type="button" data-add="' + i + '" aria-pressed="true" aria-label="Quitar ' + esc(c[C.N]) + ' de añadidas" title="Quitar de añadidas">×</button>';
   else if (!isCmd) btn = '<button class="tbtn2" type="button" data-cut="' + i + '" aria-pressed="' + cut + '" aria-label="' + (cut ? 'No cortar ' : 'Cortar ') + esc(c[C.N]) + '" title="' + (cut ? 'Quitar de cortes' : 'Cortar') + '">' + (cut ? '↺' : '−') + '</button>';
@@ -96,7 +98,6 @@ const seg = (attr, opts, v, label) => '<div class="seg2" role="group" aria-label
 
 function render(state, E) {
   const r = state.rep;
-  prefetchImgs(deckCards(state), 'small');   // lote del servidor antes de que pidan los <img>
   if (!VIS.real) ensureTexts();
 
   const cols = [];
@@ -111,15 +112,17 @@ function render(state, E) {
     '<div><span class="lbl">Cartas</span>' + seg('vr', [['1', 'Reales'], ['0', 'Dibujadas']], VIS.real ? '1' : '0', 'Tipo de carta') + '</div>' +
     '<div><span class="lbl">Vista</span>' + seg('vl', [['grid', 'Cuadrícula'], ['stack', 'Apilada']], VIS.layout, 'Vista') + '</div>' +
   '</div>';
+  let n = 0;
   const sub = '<p class="sub vsub"><b>' + r.total + ' cartas</b>' + (VIS.hl !== 'none' ? ' · <b class="hlc">' + nHl + ' resaltadas</b>' : '') +
     '<span class="hint"> · Pasa el ratón sobre una carta para verla en grande; haz clic para ver detalles, combos y cortarla.</span></p>';
   const body = VIS.layout === 'stack'
-    ? '<div class="deckvis">' + cols.map(c => '<section class="vcol g-' + c.k + '"><h3 class="gh">' + esc(c.label) + ' <span>' + c.n + '</span></h3><div class="stack">' + c.list.map(i => tile(i, state, E, { add: c.add })).join('') + '</div></section>').join('') + '</div>'
-    : cols.map(c => '<section class="vsec g-' + c.k + '"><h3 class="gh">' + esc(c.label) + ' <span>' + c.n + '</span></h3><div class="vgrid">' + c.list.map(i => tile(i, state, E, { add: c.add })).join('') + '</div></section>').join('');
+    ? '<div class="deckvis">' + cols.map(c => '<section class="vcol g-' + c.k + '"><h3 class="gh">' + esc(c.label) + ' <span>' + c.n + '</span></h3><div class="stack">' + c.list.map(i => tile(i, state, E, { add: c.add, eager: n++ < EAGER })).join('') + '</div></section>').join('') + '</div>'
+    : cols.map(c => '<section class="vsec g-' + c.k + '"><h3 class="gh">' + esc(c.label) + ' <span>' + c.n + '</span></h3><div class="vgrid">' + c.list.map(i => tile(i, state, E, { add: c.add, eager: n++ < EAGER })).join('') + '</div></section>').join('');
   return '<div class="mazo' + (VIS.hl !== 'none' ? ' hlon' : '') + (VIS.real ? '' : ' drawn') + '">' + tools + sub + body + '</div>';
 }
 
 function bind(root, state, E, { signal }) {
+  prefetchImgs(deckCards(state), 'small');   // lote del servidor para todo el mazo
   // Imágenes "normal" (vista ampliada y detalle) un poco después, para no competir con las pequeñas
   const normalT = setTimeout(() => prefetchImgs(deckCards(state), 'normal'), 2500);
   signal.addEventListener('abort', () => clearTimeout(normalT));
