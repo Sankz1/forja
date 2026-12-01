@@ -5,7 +5,7 @@ import express from 'express';
 import compression from 'compression';
 import { paths } from './config.js';
 import { validSlug, getEdhrec } from './edhrec.js';
-import { imgSlug, getImage, SIZES } from './images.js';
+import { imgSlug, getImage, prefetchImages, PREFETCH_MAX, SIZES } from './images.js';
 
 const WEB_DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 
@@ -56,6 +56,17 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
     } catch (e) {
       res.status(502).json({ error: e.message });
     }
+  });
+
+  // Precarga en lote de las imágenes de un mazo: responde 202 y sigue en segundo plano.
+  app.post('/api/img/prefetch', express.json({ limit: '64kb' }), (req, res) => {
+    const { names, size } = req.body || {};
+    if (!Array.isArray(names) || names.length > PREFETCH_MAX || !names.every(n => typeof n === 'string' && imgSlug(n)) || !SIZES.includes(size)) {
+      return res.status(400).json({ error: 'names (max ' + PREFETCH_MAX + ') o size invalido' });
+    }
+    prefetchImages(names, size, { imgDir: p.img, fetchFn })
+      .catch(e => console.error('prefetch:', e.message));
+    res.status(202).json({ accepted: names.length });
   });
 
   if (setup) setup(app, ctx);

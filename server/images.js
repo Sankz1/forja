@@ -24,7 +24,17 @@ function waitTurn(delayMs) {
   return turn;
 }
 
+// Descargas en curso por fichero destino: getImage y prefetchImages comparten el mapa,
+// así una petición GET /api/img espera a la descarga del prefetch en vez de repetirla.
 const inflight = new Map();
+
+function writeAtomic(file, buf) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, file);
+  return file;
+}
 
 async function download(name, size, file, { fetchFn, delayMs }) {
   await waitTurn(delayMs);
@@ -33,12 +43,7 @@ async function download(name, size, file, { fetchFn, delayMs }) {
   const r = await fetchFn(url, { headers: { 'User-Agent': 'Forja/1.0', Accept: 'image/*' }, signal: AbortSignal.timeout(15000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const buf = Buffer.from(await r.arrayBuffer());
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${crypto.randomUUID()}.tmp`;
-  fs.writeFileSync(tmp, buf);
-  fs.renameSync(tmp, file);
-  return file;
+  return writeAtomic(file, Buffer.from(await r.arrayBuffer()));
 }
 
 export async function getImage(name, size, { imgDir, fetchFn = fetch, delayMs = 100 } = {}) {
@@ -53,4 +58,82 @@ export async function getImage(name, size, { imgDir, fetchFn = fetch, delayMs = 
     inflight.set(file, p);
   }
   return p;
+}
+
+const COLLECTION_URL = 'https://api.scryfall.com/cards/collection';
+export const PREFETCH_MAX = 250;
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  promise.catch(() => {});   // quien espere (getImage) recibe el rechazo; aquí no es "no manejado"
+  return { promise, resolve, reject };
+}
+
+// Ejecuta fn sobre items con como mucho `limit` a la vez.
+async function pool(items, limit, fn) {
+  let next = 0;
+  const worker = async () => { while (next < items.length) await fn(items[next++]); };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+// Precarga en lote: resuelve las URL con POST /cards/collection (75 por lote, misma cola de
+// >= delayMs que getImage) y descarga los JPEG del CDN (cards.scryfall.io) con `concurrency`
+// descargas a la vez. Escribe donde getImage los busca y registra cada fichero en `inflight`
+// antes de cualquier await. No rechaza: devuelve un resumen.
+export async function prefetchImages(names, size, { imgDir, fetchFn = fetch, delayMs = 100, concurrency = 8, batchSize = 75 } = {}) {
+  if (!SIZES.includes(size)) throw new Error(`size invalido: ${size}`);
+  const res = { requested: 0, cached: 0, fetched: 0, notFound: 0, failed: 0 };
+  const todo = new Map();   // slug -> { front, file, d }
+  for (const name of names) {
+    const slug = imgSlug(name);
+    if (!slug || todo.has(slug)) continue;
+    const file = path.join(imgDir, size, `${slug}.jpg`);
+    if (fs.existsSync(file) || inflight.has(file)) {
+      res.requested++; res.cached++; todo.set(slug, null);
+      continue;
+    }
+    res.requested++;
+    const d = deferred();
+    inflight.set(file, d.promise);
+    d.promise.finally(() => { if (inflight.get(file) === d.promise) inflight.delete(file); }).catch(() => {});
+    todo.set(slug, { front: String(name).split(' // ')[0], file, d });
+  }
+  const jobs = [...todo.values()].filter(Boolean);
+  const headers = { 'User-Agent': 'Forja/1.0', Accept: 'application/json', 'Content-Type': 'application/json' };
+  const ready = [];   // { job, url }
+  for (let k = 0; k < jobs.length; k += batchSize) {
+    const batch = jobs.slice(k, k + batchSize);
+    try {
+      await waitTurn(delayMs);
+      const r = await fetchFn(COLLECTION_URL, { method: 'POST', headers, body: JSON.stringify({ identifiers: batch.map(j => ({ name: j.front })) }), signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const body = await r.json();
+      const urls = new Map();
+      for (const card of body.data || []) {
+        const url = card.image_uris?.[size] || card.card_faces?.[0]?.image_uris?.[size];
+        if (url) urls.set(imgSlug(card.name), url);
+      }
+      for (const job of batch) {
+        const url = urls.get(imgSlug(job.front));
+        if (url) ready.push({ job, url });
+        else { res.notFound++; job.d.resolve(null); }
+      }
+    } catch (e) {
+      res.failed += batch.length;
+      batch.forEach(j => j.d.reject(e));
+    }
+  }
+  await pool(ready, concurrency, async ({ job, url }) => {
+    try {
+      const r = await fetchFn(url, { headers: { 'User-Agent': 'Forja/1.0', Accept: 'image/*' }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      job.d.resolve(writeAtomic(job.file, Buffer.from(await r.arrayBuffer())));
+      res.fetched++;
+    } catch (e) {
+      res.failed++;
+      job.d.reject(e);
+    }
+  });
+  return res;
 }
