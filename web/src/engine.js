@@ -291,11 +291,22 @@
     if (rep.almost.some(co => co.cards.includes(i))) s -= 10;
     if (isGC(i) && rep.gcs.length > rep.gcMax) s += 30;
     if (has(i, R.mld) && rep.bracket <= 3) s += 60;
+    const th = themeOf(rep.plan);
+    if (th) { const ts = th.score.get(i) || 0; s -= ts * 60; if (!ts && !isLand(i) && !roleBits) s += 10; }
     return s;
   }
 
+  // Con objetivo: funciones que sube y que están en su mínimo o por debajo no se proponen para cortar
+  function protectedByGoal(rep, i) {
+    const g = goalOf(rep.plan); if (!g) return false;
+    return Object.keys(g.ranges).some(k => {
+      const bit = k === 'protection' ? (R.protection | R.counter) : R[k];
+      return has(i, bit) && rep.roles[k] && rep.roles[k].n <= rep.roles[k].min;
+    });
+  }
   function cutCandidates(rep, n) {
-    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic))
+    const th = themeOf(rep.plan);
+    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic) && !protectedByGoal(rep, i))
       .map(i => {
         const c = cards[i], why = [];
         if (has(i, R.mld) && rep.bracket <= 3) why.push('MLD: prohibido en B3');
@@ -303,6 +314,7 @@
         if (c[MV] >= 6) why.push(`VM ${c[MV]}`);
         if (!(c[ROLES] & 255)) why.push('sin rol de soporte');
         if (c[RANK] > 12000) why.push('muy poco jugada en EDHREC');
+        if (th && !th.score.get(i)) why.push('fuera del tema ' + th.name);
         if (!why.length) why.push(c[RANK] < 999999 ? `rango EDHREC #${c[RANK]}` : 'sin datos de uso');
         return { i, s: cutScore(rep, i), why };
       })
@@ -334,6 +346,37 @@
     const ts = i => (th ? th.score.get(i) || 0 : 0);
     out.sort((a, b) => (cheap(a) - cheap(b)) || (ts(b) - ts(a)) || (cards[a][RANK] - cards[b][RANK]));
     return out.slice(0, n || 8);
+  }
+
+  // Puntuación 0–1 por carta en una página de tema de EDHREC; score.incl guarda la inclusión
+  function themeScore(doc) {
+    const m = new Map(), incl = new Map(), total = (doc && doc.decks) || 1;
+    ((doc && doc.cards) || []).forEach(([name, n, pot, syn]) => {
+      const i = find(name); if (i < 0 || m.has(i)) return;
+      const inc = Math.min(1, n / (pot || total));
+      incl.set(i, inc);
+      m.set(i, Math.min(1, 0.6 * inc + 0.4 * Math.max(0, syn || 0)));
+    });
+    m.incl = incl;
+    return m;
+  }
+  // Cartas del tema que no están en el mazo, con los mismos filtros que edhrecCompare
+  function themeSuggest(rep, n, opts) {
+    const th = themeOf(rep.plan); if (!th) return [];
+    opts = opts || {};
+    const gcLeft = rep.gcMax - rep.gcs.length;
+    const out = [];
+    th.score.forEach((score, i) => {
+      const c = cards[i];
+      if (rep.inDeck.has(i) || (c[FLAGS] & 2) || !subset(c[CI], rep.ci) || score <= 0) return;
+      if ((c[ROLES] & (R.mld | R.extra)) && rep.bracket <= 3) return;
+      if ((c[FLAGS] & 1) && gcLeft <= 0) return;
+      if (opts.exclude && opts.exclude.has(i)) return;
+      if (!affordable(i, opts.budget, opts.left)) return;
+      out.push({ i, score, incl: (th.score.incl && th.score.incl.get(i)) || 0 });
+    });
+    out.sort((a, b) => (b.score - a.score) || (cards[a.i][RANK] - cards[b.i][RANK]));
+    return out.slice(0, n || 12);
   }
 
   function gcAdvice(rep, opts) {
@@ -432,6 +475,18 @@
       const c = nextCut();
       if (!s.length || c < 0) break;
       take(c, s[0], 'faltan ' + r.label.toLowerCase(), 'role');
+    }
+    // 2b) cartas del tema elegido
+    if (themeOf(rep.plan)) {
+      let n = 0;
+      while (n < 4 && steps.length < o.maxSwaps) {
+        const gcNow = rep.gcs.filter(g => !cut.has(g)).length + [...add].filter(isGC).length;
+        const s = themeSuggest(rep, 20, { budget: o.perCard, left, exclude: exclude() }).filter(x => !isGC(x.i) || gcNow < rep.gcMax)[0];
+        if (!s) break;
+        const c = nextCut(); if (c < 0) break;
+        take(c, s.i, 'tema ' + rep.plan.name + ': en el ' + Math.round(s.incl * 100) + ' % de esos mazos', 'theme');
+        n++;
+      }
     }
     // 3) combos a una carta, si sobra presupuesto
     groupAlmost(rep).filter(x => (x.win || x.infinite) && x.st === 'ok' && !add.has(x.m) && !(isGC(x.m))).slice(0, 2).forEach(x => {
@@ -544,6 +599,6 @@
   }
 
   const api = { init, parse, analyze, suggestName, groupAlmost, autoPlan, edhrecSlug, edhrecCompare, priceOf, setPriceSource: s => { priceSrc = s; }, affordable, cutCandidates, suggest, gcAdvice, replacementFor, prosCons, simulate, exportList, find, comboInfo,
-    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle, GOALS };
+    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest };
 export default api;
 export const DeckEngine = api;
