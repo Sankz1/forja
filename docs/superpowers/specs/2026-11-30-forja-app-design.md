@@ -47,7 +47,7 @@ funciones nuevas del motor van después, una a una.
 ## Restricciones
 
 - Windows 11, Node 26 y git instalados. **Sin Python**: `build.py` se porta a JavaScript.
-- Código en `C:\Users\edevi\forja` (fuera de OneDrive). Datos en `G:\Forja\data` (configurable con
+- Código en `%USERPROFILE%\forja` (fuera de OneDrive). Datos en `G:\Forja\data` (configurable con
   la variable `FORJA_DATA`).
 - EDHREC no tiene API oficial; se usa su JSON público (`json.edhrec.com`), que bloquea CORS desde
   el navegador → tiene que pasar por el servidor local.
@@ -68,7 +68,7 @@ Elegido por el dueño: opción 1.
 ### Estructura
 
 ```
-C:\Users\edevi\forja\
+%USERPROFILE%\forja\
   package.json          npm start → node server/index.js
   server/
     index.js            Express: estáticos de web/ + /api/* ; abre el navegador

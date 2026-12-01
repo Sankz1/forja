@@ -3,14 +3,14 @@
 '      Forja.vbs --stop     -> apaga el servidor
 Option Explicit
 Const URL = "http://127.0.0.1:5180/"
-Const FALLBACK = "C:\Users\edevi\forja"
+Const FALLBACK = "%USERPROFILE%\forja"
 
 Dim sh, fso, proj, logDir, logFile, i
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
 proj = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
-If Not fso.FileExists(proj & "\server\index.js") Then proj = FALLBACK
+If Not fso.FileExists(proj & "\server\index.js") Then proj = sh.ExpandEnvironmentStrings(FALLBACK)
 logDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Forja"
 logFile = logDir & "\forja.log"
 
