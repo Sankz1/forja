@@ -28,6 +28,14 @@ node scripts/seed.js <carpeta>
 
 `seed.js` no sobrescribe datos existentes. Si los datos copiados tienen más de 24 h, Forja los actualiza sola al arrancar.
 
+## Web
+
+Versión en línea: https://sankz1.github.io/forja/
+
+La publica GitHub Actions (`.github/workflows/pages.yml`) en cada push a `master` y cada día: reconstruye los datos con `node scripts/build-pages.js <carpeta>` (incluye `img.json`, el mapa de imágenes del CDN de Scryfall), compila con `npm run build:pages` (modo web: datos en `./data/`, EDHREC directo desde el navegador, sin botón "Actualizar datos") y despliega. Para lanzarla a mano: pestaña Actions → "Publicar Forja en GitHub Pages" → Run workflow.
+
+Ojo: `npm run build:pages` sobrescribe `web/dist`; antes de usar la app de Escritorio vuelve a ejecutar `npm run build`.
+
 ## Desarrollo
 
 ```
