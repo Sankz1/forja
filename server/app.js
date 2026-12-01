@@ -9,18 +9,25 @@ import { imgSlug, getImage, SIZES } from './images.js';
 
 const WEB_DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 
-// opts: { dataDir, webDist?, fetchFn?, setup?(app, ctx) } - tareas posteriores montan rutas via setup o sobre la app devuelta.
-export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch } = {}) {
+// opts: { dataDir, webDist?, fetchFn?, refresher?, setup?(app, ctx) } - tareas posteriores montan rutas via setup o sobre la app devuelta.
+export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch, refresher } = {}) {
   const app = express();
   const p = paths(dataDir);
-  const ctx = { dataDir, paths: p, state: { refreshing: false } };
+  // refresher (scheduleRefresh) puede asignarse después en ctx.refresher
+  const ctx = { dataDir, paths: p, refresher };
   app.locals.ctx = ctx;
 
   app.get('/api/ping', (req, res) => res.json({ ok: true }));
   app.get('/api/status', (req, res) => {
     let status = {};
     try { status = JSON.parse(fs.readFileSync(path.join(p.current, 'status.json'), 'utf8')); } catch {}
-    res.json({ ...status, dataDir, refreshing: ctx.state.refreshing });
+    const rs = ctx.refresher?.state() ?? { refreshing: false, lastError: null, lastRun: null };
+    res.json({ ...status, dataDir, refreshing: rs.refreshing, lastError: rs.lastError, lastRun: rs.lastRun });
+  });
+  app.post('/api/refresh', (req, res) => {
+    if (!ctx.refresher) return res.status(503).json({ error: 'refresco no disponible' });
+    if (!ctx.refresher.run()) return res.status(409).json({ error: 'ya hay un refresco en curso' });
+    res.status(202).json({ started: true });
   });
 
   app.get('/api/edhrec/:slug/:bracket', async (req, res) => {

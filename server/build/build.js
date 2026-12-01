@@ -146,7 +146,8 @@ async function readCards(oraclePath, tagger, ck) {
     const flags = (c.game_changer ? 1 : 0) | (lg === 'banned' ? 2 : 0);
     const pr = c.prices || {};
     const usd = pr.usd || pr.usd_foil || pr.usd_etched;
-    const price = usd ? pyRound(pyFloat(usd) * 100) : -1;
+    const usdNum = usd ? pyFloat(usd) : NaN;
+    const price = Number.isFinite(usdNum) ? pyRound(usdNum * 100) : -1;
     const mv = c.cmc ?? 0;
     const rank = c.edhrec_rank || 999999;
     const ckp = ck.prices.get(c.name.split(' // ')[0].toLowerCase());
@@ -200,17 +201,25 @@ async function readCombos(spellbookPath, byOracle) {
   return { feats, combos, skipped };
 }
 
-// Segunda pasada como en Python: el primer valor de la clave raíz "timestamp"
-async function readTimestamp(spellbookPath) {
-  const src = fs.createReadStream(spellbookPath);
-  const values = src.pipe(zlib.createGunzip()).pipe(parser.asStream()).pipe(pick.asStream({ filter: 'timestamp' })).pipe(streamValues.asStream());
+// Segunda pasada como en Python: el primer valor de la clave raíz "timestamp".
+// pipeline propaga errores de cualquier etapa; al tener el valor se aborta y se destruyen todas.
+export async function readTimestamp(spellbookPath) {
+  const ac = new AbortController();
+  let found = false, value;
   try {
-    for await (const { value } of values) return value;
-    throw new Error('spellbook sin timestamp');
-  } finally {
-    src.destroy();
-    values.destroy();
+    await pipeline(
+      fs.createReadStream(spellbookPath), zlib.createGunzip(),
+      parser.asStream(), pick.asStream({ filter: 'timestamp' }), streamValues.asStream(),
+      async function (source) {
+        for await (const v of source) { value = v.value; found = true; ac.abort(); return; }
+      },
+      { signal: ac.signal }
+    );
+  } catch (e) {
+    if (!(found && e.name === 'AbortError')) throw e;
   }
+  if (!found) throw new Error('spellbook sin timestamp');
+  return value;
 }
 
 export async function buildData({ oraclePath, spellbookPath, tagsPath, ckPath, scryfall = '', log = () => {} }) {

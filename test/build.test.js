@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { classify } from '../server/build/classify.js';
-import { buildData } from '../server/build/build.js';
+import { buildData, readTimestamp } from '../server/build/build.js';
 
 const FIX = path.join(import.meta.dirname, 'fixtures', 'oracle-sample.jsonl');
 const oracleCards = fs.readFileSync(FIX, 'utf8').trim().split('\n').map(l => JSON.parse(l));
@@ -149,4 +149,26 @@ test('buildData: Tagger sustituye roles y Card Kingdom aporta precio', async () 
   assert.equal(row('Demonic Tutor')[7], R.tutor);
   assert.equal(row('Cultivate')[7], R.ramp); // búsqueda de tierras = rampa
   assert.equal(row('Armageddon')[7], roles('Armageddon')); // sin etiquetas: regex intacto
+});
+
+test('buildData: precio usd no numérico => -1', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-build-'));
+  const lines = oracleCards.map(c => JSON.stringify(c.name === 'Sol Ring' ? { ...c, prices: { usd: 'n/a' } } : c)).join('\n');
+  const { cardsJson } = await buildData({
+    oraclePath: gz(dir, 'oracle.jsonl.gz', lines),
+    spellbookPath: gz(dir, 'spellbook.json.gz', JSON.stringify({ timestamp: 'T', variants: [] }))
+  });
+  assert.equal(cardsJson.cards.find(c => c[0] === 'Sol Ring')[8], -1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('readTimestamp: primer valor, sin timestamp y gzip roto rechazan', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-build-'));
+  const big = JSON.stringify({ timestamp: '2026-11-29T10:00:00Z', variants: Array.from({ length: 50000 }, (_, i) => ({ id: i, pad: 'x'.repeat(40) })) });
+  assert.equal(await readTimestamp(gz(dir, 'big.json.gz', big)), '2026-11-29T10:00:00Z');
+  await assert.rejects(readTimestamp(gz(dir, 'none.json.gz', '{"variants":[]}')), /sin timestamp/);
+  const broken = path.join(dir, 'broken.json.gz');
+  fs.writeFileSync(broken, zlib.gzipSync('{"variants":[1,2,3]}').subarray(0, 15));
+  await assert.rejects(readTimestamp(broken));
+  fs.rmSync(dir, { recursive: true, force: true });
 });

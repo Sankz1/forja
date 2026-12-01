@@ -11,8 +11,14 @@ if (fs.existsSync(path.join(current, 'cards.json'))) {
   console.log(`Ya existe ${path.join(current, 'cards.json')}; nada que hacer.`);
   process.exit(0);
 }
+const FILES = ['cards.json', 'combos.json', 'texts.json', 'status.json'];
+const missing = FILES.filter(f => !fs.existsSync(path.join(src, f)));
+if (missing.length) {
+  console.error(`Faltan en ${src}: ${missing.join(', ')}. No se ha copiado nada.`);
+  process.exit(1);
+}
 ensureDirs(dataDir);
-for (const f of ['cards.json', 'combos.json', 'texts.json', 'status.json']) {
+for (const f of FILES) {
   fs.copyFileSync(path.join(src, f), path.join(current, f));
   console.log('copiado', f);
 }

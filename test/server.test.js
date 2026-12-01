@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { resolveDataDir, paths, ensureDirs } from '../server/config.js';
 import { createApp } from '../server/app.js';
 
@@ -14,6 +15,23 @@ test('resolveDataDir: G: disponible', () => {
 });
 test('resolveDataDir: respaldo LOCALAPPDATA', () => {
   assert.equal(resolveDataDir({ LOCALAPPDATA: 'C:\\L' }, () => false), 'C:\\L\\Forja\\data');
+});
+test('resolveDataDir: sin LOCALAPPDATA usa el perfil del usuario', () => {
+  assert.equal(resolveDataDir({}, () => false), path.win32.join(os.homedir(), 'AppData', 'Local', 'Forja', 'data'));
+});
+
+test('seed: falta un archivo => error claro y no copia nada', () => {
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-seed-src-'));
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'forja-seed-data-'));
+  for (const f of ['cards.json', 'combos.json', 'status.json']) fs.writeFileSync(path.join(src, f), '{}');
+  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'scripts', 'seed.js'), src], {
+    env: { ...process.env, FORJA_DATA: data }, encoding: 'utf8'
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /texts\.json/);
+  assert.equal(fs.existsSync(path.join(paths(data).current, 'cards.json')), false);
+  fs.rmSync(src, { recursive: true, force: true });
+  fs.rmSync(data, { recursive: true, force: true });
 });
 
 let tmp, server, base;

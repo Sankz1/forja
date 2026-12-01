@@ -1,11 +1,7 @@
 {
   "name": "forja",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
+  "private": true,
   "scripts": {
     "test": "node --test test/",
     "start": "node server/index.js",
