@@ -11,6 +11,8 @@ export function bracketPage(n) {
   return PAGES[n - 1];
 }
 
+export const themeSlug = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 export const validSlug = s => typeof s === 'string' && /^[a-z0-9-]+$/.test(s);
 
 export function normalize(json, { bracketFallback = false } = {}) {
@@ -27,7 +29,7 @@ export function normalize(json, { bracketFallback = false } = {}) {
     partial: false,
     bracketFallback,
     stale: false,
-    themes: (json.panels?.taglinks ?? []).map(t => ({ name: t.value, count: t.count })),
+    themes: (json.panels?.taglinks ?? []).map(t => ({ name: t.value, slug: t.slug || themeSlug(t.value), count: t.count })),
     curve: json.panels?.mana_curve ?? {},
   };
 }
@@ -35,7 +37,9 @@ export function normalize(json, { bracketFallback = false } = {}) {
 function readCache(file) {
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return d && Array.isArray(d.cards) && d.fetched ? d : null;
+    if (!d || !Array.isArray(d.cards) || !d.fetched) return null;
+    if (Array.isArray(d.themes)) d.themes = d.themes.map(t => (t.slug ? t : { ...t, slug: themeSlug(t.name) }));
+    return d;
   } catch { return null; }
 }
 
@@ -64,6 +68,23 @@ export async function getEdhrec(slug, bracket, { cacheDir, fetchFn = fetch, now 
     if (!json) { json = await get(fetchFn, `${BASE}/${slug}.json`); fallback = true; }
     if (!json) return { missing: true };
     const doc = { ...normalize(json, { bracketFallback: fallback }), fetched: new Date(now()).toISOString() };
+    try { writeCache(file, doc); } catch {}
+    return doc;
+  } catch (e) {
+    if (cached) return { ...cached, stale: true };
+    throw new Error(`EDHREC no responde: ${e.message}`);
+  }
+}
+
+// Página de un tema del comandante (p. ej. /miirym-sentinel-wyrm/clones). EDHREC no la cruza con bracket.
+export async function getEdhrecTheme(slug, theme, { cacheDir, fetchFn = fetch, now = Date.now } = {}) {
+  const file = path.join(cacheDir, `${slug}~t~${theme}.json`);
+  const cached = readCache(file);
+  if (cached && now() - Date.parse(cached.fetched) < TTL) return { ...cached, stale: false };
+  try {
+    const json = await get(fetchFn, `${BASE}/${slug}/${theme}.json`);
+    if (!json) return { missing: true };
+    const doc = { ...normalize(json), fetched: new Date(now()).toISOString() };
     try { writeCache(file, doc); } catch {}
     return doc;
   } catch (e) {

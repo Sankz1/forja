@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import compression from 'compression';
 import { paths } from './config.js';
-import { validSlug, getEdhrec } from './edhrec.js';
+import { validSlug, getEdhrec, getEdhrecTheme } from './edhrec.js';
 import { imgSlug, getImage, prefetchImages, PREFETCH_MAX, SIZES } from './images.js';
 
 const WEB_DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
@@ -64,6 +64,16 @@ export function createApp({ dataDir, webDist = WEB_DIST, setup, fetchFn = fetch,
     }
     try {
       const doc = await getEdhrec(req.params.slug, bracket, { cacheDir: p.edhrec, fetchFn });
+      res.status(doc.missing ? 404 : 200).json(doc);
+    } catch (e) {
+      res.status(502).json({ error: e.message });
+    }
+  });
+
+  app.get('/api/edhrec-theme/:slug/:theme', async (req, res) => {
+    if (!validSlug(req.params.slug) || !validSlug(req.params.theme)) return res.status(400).json({ error: 'slug o tema invalido' });
+    try {
+      const doc = await getEdhrecTheme(req.params.slug, req.params.theme, { cacheDir: p.edhrec, fetchFn });
       res.status(doc.missing ? 404 : 200).json(doc);
     } catch (e) {
       res.status(502).json({ error: e.message });
