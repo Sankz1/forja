@@ -1,15 +1,24 @@
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/views.css';
 import E from './engine.js';
 import { loadData } from './data.js';
 import { mountShell } from './ui/shell.js';
 import './ui/list-panel.js';
+import './views/mazo.js';
+import './views/resumen.js';
+import './views/combos.js';
+import './views/mejoras.js';
+import './views/mana.js';
+import './views/manos.js';
+import { installCardModal } from './ui/card-modal.js';
 
 const app = document.getElementById('app');
 const msg = app.querySelector('.boot-msg');
 try {
   const { status, cards, combos } = await loadData({ onProgress: m => { if (msg) msg.textContent = m; } });
   E.init(cards, combos);
+  installCardModal();
   mountShell(app, { status });
 } catch (e) {
   console.error(e);

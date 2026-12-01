@@ -121,7 +121,7 @@ export function renderDock() {
   document.body.classList.toggle('docked', a + c > 0);
   const total = state.rep ? state.rep.total + a - c : 0;
   const cost = addsCost(), lim = state.total * 100;
-  $('#dockTxt').textContent = `+${a} añadidas · −${c} cortadas · ${total} cartas` + (total !== 100 ? ' (ajusta a 100)' : '') + ` · coste ${money(cost)}` + (lim ? (cost > lim ? ` — te pasas ${money(cost - lim)} del presupuesto` : ` de ${money(lim)}`) : '');
+  $('#dockTxt').textContent = `${a + c} cambio${a + c !== 1 ? 's' : ''} · +${a} añadidas · −${c} cortadas · ${total} cartas` + (total !== 100 ? ' (ajusta a 100)' : '') + ` · coste ${money(cost)}` + (lim ? (cost > lim ? ` — te pasas ${money(cost - lim)} del presupuesto` : ` de ${money(lim)}`) : '');
 }
 function applyChanges() {
   state.undo.push(state.deckText);
@@ -140,7 +140,7 @@ async function copyList() {
     else toast('No se pudo copiar la lista');
   }
 }
-function toggleCard(set, attr, i) {
+export function toggleCard(set, attr, i) {
   set.has(i) ? set.delete(i) : set.add(i);
   document.querySelectorAll('[data-' + attr + '="' + i + '"]').forEach(b => b.setAttribute('aria-pressed', set.has(i)));
   renderDock();

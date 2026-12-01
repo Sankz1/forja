@@ -3,6 +3,7 @@
 // toast y la vista ampliada al pasar el ratón.
 import E from '../engine.js';
 import { state } from '../state.js';
+import { loadTexts } from '../data.js';
 
 const C = E.col;
 export const $ = s => document.querySelector(s);
@@ -76,7 +77,7 @@ export function cardRow(i, o) {
     if (inDeck && !state.rep.cmds.includes(i)) btn = '<button class="tg cut" data-cut="' + i + '" aria-pressed="' + state.cuts.has(i) + '" aria-label="Cortar ' + esc(c[C.N]) + '">−</button>';
     else if (!inDeck) btn = '<button class="tg add" data-add="' + i + '" aria-pressed="' + state.adds.has(i) + '" aria-label="Añadir ' + esc(c[C.N]) + '">+</button>';
   }
-  return '<div class="card" data-preview="' + i + '"><span class="thumb" style="--ci:' + ciBar(c[C.CI]) + '">' + cardImg(i, 'small') + '</span><div><div class="nm"><a href="' + sfLink(c[C.N]) + '" target="_blank" rel="noopener">' + esc(c[C.N]) + '</a>' + manaCost(c[C.COST]) + tags.join(' ') + '</div><div class="meta">' + esc(meta) + (o.why ? ' — ' + esc(o.why) : '') + '</div></div>' + btn + '</div>';
+  return '<div class="card" data-preview="' + i + '"><button class="thumb" type="button" data-card="' + i + '" aria-label="Ver ' + esc(c[C.N]) + '" style="--ci:' + ciBar(c[C.CI]) + '">' + cardImg(i, 'small') + '</button><div><div class="nm"><a href="' + sfLink(c[C.N]) + '" target="_blank" rel="noopener">' + esc(c[C.N]) + '</a>' + manaCost(c[C.COST]) + tags.join(' ') + '</div><div class="meta">' + esc(meta) + (o.why ? ' — ' + esc(o.why) : '') + '</div></div>' + btn + '</div>';
 }
 
 // ---------- carta dibujada (respaldo sin imagen; portada de vcard en ART/app.js) ----------
@@ -158,10 +159,55 @@ export function installPreview() {
     const i = +el.dataset.preview;
     box.innerHTML = cardImg(i, 'normal');
     const r = el.getBoundingClientRect(), w = 250, h = w * 88 / 63;
-    const left = e.clientX + 28 + w < innerWidth ? e.clientX + 28 : Math.max(8, e.clientX - w - 28);
+    // cartas sueltas (rejilla, mano, piezas): al lado de la carta, sin taparla; filas anchas: junto al cursor
+    const a = r.width < 240 ? r.right + 14 : e.clientX + 28, b = r.width < 240 ? r.left - w - 14 : e.clientX - w - 28;
+    const left = a + w < innerWidth - 8 ? a : Math.max(8, b);
     const top = Math.min(Math.max(8, r.top + r.height / 2 - h / 2), innerHeight - h - 8);
     box.style.left = left + 'px'; box.style.top = top + 'px';
     box.classList.add('on');
   });
   document.addEventListener('scroll', () => { cur = null; box.classList.remove('on'); }, true);
+}
+
+// ---------- precarga de imágenes en el servidor ----------
+// Una vez por (conjunto de cartas, tamaño): el servidor resuelve y descarga en lote, y los
+// <img loading="lazy"> encuentran la caché. No bloquea: se ignora cualquier fallo.
+const prefetched = new Set();
+export function prefetchImgs(indices, size = 'small') {
+  const names = [...new Set(indices.filter(i => i >= 0).map(i => E.cards[i][C.N]))].slice(0, 250);
+  if (!names.length) return;
+  const key = size + '|' + [...names].sort().join('|');
+  if (prefetched.has(key)) return;
+  prefetched.add(key);
+  fetch('/api/img/prefetch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names, size }) })
+    .then(r => { if (!r.ok) prefetched.delete(key); }, () => prefetched.delete(key));
+}
+// Todas las cartas del mazo (comandantes + principal + añadidas pendientes)
+export const deckCards = s => [...s.rep.cmds, ...s.rep.main, ...s.adds];
+
+// ---------- textos Oracle (texts.json, carga perezosa) ----------
+let textsP = null;
+export function ensureTexts() {
+  if (state.texts) return Promise.resolve(state.texts);
+  if (!textsP) {
+    state.textsLoading = true;
+    textsP = loadTexts().then(t => { state.texts = t; return t; })
+      .catch(() => { textsP = null; return null; })
+      .finally(() => { state.textsLoading = false; });
+  }
+  return textsP;
+}
+
+// ---------- combos ----------
+// Tarjeta de combo (portada de comboCard en ART/app.js) con las piezas en imagen real.
+// missing: índice de la pieza que falta (combos a una carta).
+export function comboCard(c, missing) {
+  const pcs = c.cards.map(i => (i === missing ? '<u>' + esc(E.cards[i][C.N]) + '</u>' : esc(E.cards[i][C.N]))).join(' + ');
+  const tag = E.TAGS[c.tag] || { es: c.tag };
+  const art = c.cards.map(i => '<button type="button" class="cpc' + (i === missing ? ' miss' : '') + '" data-card="' + i + '" data-preview="' + i + '" aria-label="Ver ' + esc(E.cards[i][C.N]) + '">' + cardImg(i, 'small') + (i === missing ? '<span class="cmiss">falta</span>' : '') + '</button>').join('');
+  return '<article class="combo ' + c.b3.st + '"><div class="cpcs">' + art + '</div><div class="cbody">' +
+    '<div class="pcs">' + pcs + (c.req ? ' <span class="meta">+ ' + c.req + ' requisito' + (c.req > 1 ? 's' : '') + '</span>' : '') + '</div>' +
+    '<div class="res">' + esc(c.feats.join(' · ')) + '</div>' +
+    '<div class="ft"><span class="pill ' + c.b3.st + '">' + ST_ES[c.b3.st] + '</span><span class="why">' + esc(c.b3.why) + '</span><span class="pill s">' + esc(tag.es) + '</span><span class="meta">' + c.pop.toLocaleString('es') + ' mazos · maná ' + c.manaNeeded + '</span>' + (c.needsCmd ? '<span class="pill warn">requiere que sea comandante</span>' : '') +
+    '<a class="ext" href="https://commanderspellbook.com/combo/' + encodeURIComponent(c.id) + '/" target="_blank" rel="noopener">Pasos en Spellbook ↗</a></div></div></article>';
 }
