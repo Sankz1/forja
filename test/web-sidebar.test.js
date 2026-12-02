@@ -38,3 +38,8 @@ test('índice: Lista encabeza el menú, luego Mazo', async () => {
   const { NAV } = await import('../web/src/ui/sidebar.js');
   assert.deepEqual(NAV.slice(0, 2).map(x => x[0]), ['lista', 'mazo']);
 });
+
+test('logo: lleva a Lista', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../web/src/ui/sidebar.js', import.meta.url), 'utf8');
+  assert.match(src, /class="logo" href="#lista"/);
+});

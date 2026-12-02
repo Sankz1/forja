@@ -23,7 +23,7 @@ const icon = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</
 
 export function sidebarHtml(bracket) {
   return '<div class="side-top">' +
-      '<a class="logo" href="#mazo" aria-label="Forja, inicio">FORJA<em>.</em></a>' +
+      '<a class="logo" href="#lista" aria-label="Forja, inicio">FORJA<em>.</em></a>' +
       '<span class="vchip" id="vchip"></span>' +
       '<button class="menu" id="menuBtn" type="button" aria-expanded="false" aria-controls="sideBody" aria-label="Menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>' +
     '</div>' +
