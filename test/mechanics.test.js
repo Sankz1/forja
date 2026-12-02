@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mechanicsOf, MECH } from '../server/build/mechanics.js';
+
+const has = (text, k, name = 'X') => (mechanicsOf(text, name) & MECH[k]) !== 0;
+
+test('mechanicsOf: el comandante Miirym es de copias y fichas', () => {
+  const t = "Flying, ward {2}\nWhenever another nontoken Dragon you control enters, create a token that's a copy of it, except the token isn't legendary.";
+  assert.ok(has(t, 'copy', 'Miirym, Sentinel Wyrm'));
+  assert.ok(has(t, 'tokens', 'Miirym, Sentinel Wyrm'));
+});
+
+test('mechanicsOf: clones y copiadores de permanentes son copias', () => {
+  const copies = {
+    'Spark Double': "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.",
+    'Helm of the Host': "At the beginning of combat on your turn, create a token that's a copy of equipped creature, except the token isn't legendary. That token gains haste.\nEquip {5}",
+    'Kiki-Jiki, Mirror Breaker': "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+    Twinflame: 'Strive — This spell costs {2}{R} more to cast for each target beyond the first.\nChoose any number of target creatures you control. For each of them, create a token that\'s a copy of that creature, except it has haste. Exile those tokens at the beginning of the next end step.',
+    'Rite of Replication': "Kicker {5}\nCreate a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead.",
+    Clone: 'You may have this creature enter as a copy of any creature on the battlefield.',
+    'Sakashima of a Thousand Faces': "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner",
+    'Mirror Box': "The \"legend rule\" doesn't apply to permanents you control.\nEach legendary creature you control gets +1/+1.\nEach nontoken creature you control gets +1/+1 for each other creature you control with the same name as that creature."
+  };
+  for (const [n, t] of Object.entries(copies)) assert.ok(has(t, 'copy', n), n);
+});
+
+test('mechanicsOf: copiar hechizos no es copiar permanentes', () => {
+  const t = 'Copy target instant or sorcery spell. You may choose new targets for the copy.';
+  assert.ok(!has(t, 'copy'));
+  assert.ok(has(t, 'spells'));
+});
+
+test('mechanicsOf: resto de mecánicas', () => {
+  assert.ok(has('Put a +1/+1 counter on target creature.', 'counters'));
+  assert.ok(has('Sacrifice a creature: Scry 1.', 'sacrifice'));
+  assert.ok(has('Return target creature card from your graveyard to the battlefield.', 'graveyard'));
+  assert.ok(has('Exile target creature you control, then return it to the battlefield under its owner\'s control.', 'blink'));
+  assert.ok(has('Landfall — Whenever a land you control enters, you gain 1 life.', 'lands'));
+  assert.ok(has('Equipped creature gets +2/+2.\nEquip {2}', 'voltron'));
+  assert.ok(has('Whenever you cast an instant or sorcery spell, draw a card.', 'spells'));
+  assert.ok(has('Whenever an artifact you control enters, create a 1/1 Thopter.', 'artifacts'));
+  assert.ok(has('Create two 1/1 white Soldier creature tokens.', 'tokens'));
+  assert.equal(mechanicsOf('Draw a card.', 'X'), 0);
+  assert.equal(mechanicsOf('', 'X'), 0);
+});
