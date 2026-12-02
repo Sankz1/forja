@@ -7,7 +7,8 @@ const A = "['’]";
 const rx = {
   // copias de permanentes (no de hechizos) y anular la regla de leyendas
   copy: [new RegExp(`\\benters? as a copy of|\\btokens? that${A}s a copy of|\\btokens? that are copies of|\\bcopy of (?:target|equipped|enchanted|another|each|it|that|a|any) [^.]*?(?:creature|permanent|artifact|enchantment)|legend rule["”]? doesn${A}t apply`)],
-  tokens: [/\bcreates? [^.]*?\btokens?\b/],
+  // el rival recibe la ficha (Beast Within, Pongify…): no es plan de fichas
+  tokens: [/(?<!(?:its controller|that player|its owner|target opponent|each opponent) )\bcreates? [^.]*?\btokens?\b/],
   counters: [/\+1\/\+1 counters?/],
   sacrifice: [/\bsacrifice (?:a|an|another|one|two|three|x|any number of) (?:\w+ )?(?:creature|permanent|artifact)/, /whenever (?:a|another|one or more) (?:other )?(?:nontoken )?creatures? you control (?:dies|die)/],
   graveyard: [/\b(?:from|in) (?:your|a|any) graveyard/, /\bmills?\b/, /\bsurveil/, /\bdredge/, /\bflashback/, /\bunearth/],

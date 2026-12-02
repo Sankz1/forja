@@ -120,3 +120,20 @@ test('protegidas: no se proponen para cortar salvo corte obligatorio de Bracket'
   const m = E.cutCandidates(r, 40).find(x => x.i === mld);
   assert.ok(m); assert.match(m.why.join(', '), /protegida/);
 });
+
+test('protegidas: entre Game Changers de sobra sale primero uno no protegido', () => {
+  const a = id('Relleno Mazo 0'), b = id('Relleno Mazo 1');
+  const base = copyDeck(); base.gcs = [a, b]; base.gcMax = 1;
+  const top = E.gcAdvice(base, {}).list[0];
+  const r = copyDeck({ pins: new Set([top]) }); r.gcs = [a, b]; r.gcMax = 1;
+  assert.notEqual(E.gcAdvice(r, {}).list[0], top);
+});
+
+test('protegidas: en un combo temprano se corta la pieza no protegida', () => {
+  const a = id('Relleno Mazo 0'), b = id('Relleno Mazo 1');
+  const fake = r => { r.included = [{ cards: [a, b], b3: { st: 'bad' } }]; return r; };
+  const cutOf = r => E.autoPlan(r, {}).steps.find(st => /combo temprano/.test(st.why)).cut;
+  const first = cutOf(fake(copyDeck()));
+  const other = first === a ? b : a;
+  assert.equal(cutOf(fake(copyDeck({ pins: new Set([first]) }))), other);
+});

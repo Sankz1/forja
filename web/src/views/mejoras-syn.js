@@ -22,3 +22,6 @@ export function pinsPanelHtml(r, E, row) {
     '<p class="sub">No se proponen para cortar, salvo que incumplan el Bracket. Toca el candado para quitarlas.</p>' +
     '<div class="cards one">' + list.map(i => row(i, { pin: true, toggle: false })).join('') + '</div></div></section>';
 }
+
+// Candado en un paso del plan: hace falta comandante, y los cortes forzados (reglas, tierras) no se protegen
+export const planPin = (st, slug) => !!slug && st.cut >= 0 && st.kind !== 'rule' && st.kind !== 'land';

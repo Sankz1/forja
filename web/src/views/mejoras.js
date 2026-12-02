@@ -4,7 +4,7 @@ import { registerView, renderDock, run, currentView } from '../ui/shell.js';
 import { loadThemes, setPlan, planStale } from '../gameplan.js';
 import { loadComboSteps } from '../data.js';
 import { esc, money, cardRow, toast, prefetchImgs, ST_ES } from '../ui/common.js';
-import { synLineHtml, pinsPanelHtml } from './mejoras-syn.js';
+import { synLineHtml, pinsPanelHtml, planPin } from './mejoras-syn.js';
 import { togglePin } from '../pins.js';
 
 // Nombre visible del plan de juego elegido
@@ -76,7 +76,7 @@ function planHtml(state, E, row) {
   const lim = state.total > 0 ? state.total * 100 : 0;
   const bar = lim ? '<div class="budgetbar" aria-hidden="true"><span class="' + (p.spent > lim ? 'over' : '') + '" style="width:' + Math.min(100, p.spent / lim * 100) + '%"></span></div>' : '';
   const steps = p.steps.map(st => '<div class="swap">' +
-      (st.cut >= 0 ? row(st.cut, { toggle: false, pin: true, tag: '<span class="pill bad">sale</span>' }) : '<div class="swap-none">—</div>') +
+      (st.cut >= 0 ? row(st.cut, { toggle: false, pin: planPin(st, state.gameplanSlug), tag: '<span class="pill bad">sale</span>' }) : '<div class="swap-none">—</div>') +
       '<span class="arrow" aria-hidden="true">→</span>' +
       (st.add >= 0 ? row(st.add, { toggle: false, tag: '<span class="pill ok">entra</span>' }) : '<div class="empty slim">Sin reemplazo dentro del presupuesto: pon una tierra básica.</div>') +
       '<span class="why">' + esc(st.why) + '</span></div>').join('');
@@ -121,7 +121,7 @@ function render(state, E) {
       '<div class="cards one">' + (s.length ? s.map(i => row(i, { meta: 'VM ' + E.cards[i][C.MV] + ' · EDHREC #' + E.cards[i][C.RANK] })).join('') : '<div class="empty">Sin candidatas con este presupuesto.</div>') + '</div>');
   }).join('') +
   // 4. Cortes
-    sec('Candidatas a salir', 'Cartas que aportan menos según rol, coste, uso en EDHREC y combos.', '<div class="cards one">' + E.cutCandidates(r, 8).map(x => row(x.i, { pin: true, why: x.why.join(', ') })).join('') + '</div>') +
+    sec('Candidatas a salir', 'Cartas que aportan menos según rol, coste, uso en EDHREC y combos.', '<div class="cards one">' + E.cutCandidates(r, 8).map(x => row(x.i, { pin: !!state.gameplanSlug, why: x.why.join(', ') })).join('') + '</div>') +
   '</div>';
   return '<div class="mejoras">' + html + '</div>';
 }

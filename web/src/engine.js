@@ -479,7 +479,8 @@
       return { mode: 'add', left, list: pool.slice(0, 6) };
     }
     if (left < 0) {
-      const ranked = rep.gcs.filter(i => !rep.cmds.includes(i)).sort((a, b) => cutScore(rep, b) - cutScore(rep, a));
+      const pinned = i => (rep.pins && rep.pins.has(i) ? 1 : 0);   // las protegidas, las últimas
+      const ranked = rep.gcs.filter(i => !rep.cmds.includes(i)).sort((a, b) => pinned(a) - pinned(b) || cutScore(rep, b) - cutScore(rep, a));
       return { mode: 'cut', over: -left, list: ranked };
     }
     return { mode: 'full', left: 0, list: [] };
@@ -531,7 +532,7 @@
       g.list.slice(0, g.over).forEach(i => forced.push([i, 'Game Changer por encima del límite', 'rule']));
     }
     rep.included.filter(c => c.b3.st === 'bad').forEach(c => {
-      const piece = c.cards.filter(i => !rep.cmds.includes(i)).sort((a, b) => rolesHit(a).length - rolesHit(b).length || cards[b][RANK] - cards[a][RANK])[0];
+      const piece = c.cards.filter(i => !rep.cmds.includes(i)).sort((a, b) => ((rep.pins && rep.pins.has(a) ? 1 : 0) - (rep.pins && rep.pins.has(b) ? 1 : 0)) || rolesHit(a).length - rolesHit(b).length || cards[b][RANK] - cards[a][RANK])[0];
       if (piece !== undefined && !forced.some(f => f[0] === piece)) forced.push([piece, 'rompe el combo temprano ' + c.cards.map(x => cards[x][N]).join(' + '), 'rule']);
     });
     forced.forEach(([i, why, kind]) => { if (cut.has(i)) return; const r = repl(i); take(i, r, why, kind); });

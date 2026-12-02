@@ -43,3 +43,9 @@ test('mechanicsOf: resto de mecánicas', () => {
   assert.equal(mechanicsOf('Draw a card.', 'X'), 0);
   assert.equal(mechanicsOf('', 'X'), 0);
 });
+
+test('mechanicsOf: removal que da una ficha al rival no es de fichas', () => {
+  assert.ok(!has('Destroy target permanent. Its controller creates a 3/3 green Beast creature token.', 'tokens'));
+  assert.ok(!has("Counter target noncreature spell. Its controller creates a 2/2 Bird creature token with flying.", 'tokens'));
+  assert.ok(!has('Exile target creature. That player creates a 3/3 Ape token.', 'tokens'));
+});

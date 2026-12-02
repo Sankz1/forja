@@ -36,3 +36,11 @@ test('panel Protegidas: lista las protegidas con botón para quitar; vacío si n
   state.rep = rep();
   assert.equal(pinsPanelHtml(state.rep, E, row), '');
 });
+
+test('candado: solo con comandante y no en pasos forzados (reglas o tierras)', async () => {
+  const { planPin } = await import('../web/src/views/mejoras-syn.js');
+  assert.equal(planPin({ cut: 3, kind: 'cut' }, 'miirym'), true);
+  assert.equal(planPin({ cut: 3, kind: 'rule' }, 'miirym'), false);
+  assert.equal(planPin({ cut: 3, kind: 'land' }, 'miirym'), false);
+  assert.equal(planPin({ cut: 3, kind: 'cut' }, ''), false);
+});
