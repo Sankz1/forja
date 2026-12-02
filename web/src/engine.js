@@ -1,7 +1,7 @@
 /* Motor del optimizador: parseo, análisis Bracket, combos y sugerencias.
    Datos: cards.json (Scryfall oracle cards) y combos.json (Commander Spellbook). */
   // Índices de columnas de cards.json
-  const N = 0, MV = 1, TB = 2, CI = 3, PIPS = 4, RANK = 5, FLAGS = 6, ROLES = 7, PRICE = 8, PROD = 9, COST = 10, CK = 11, SUB = 12, REF = 13;
+  const N = 0, MV = 1, TB = 2, CI = 3, PIPS = 4, RANK = 5, FLAGS = 6, ROLES = 7, PRICE = 8, PROD = 9, COST = 10, CK = 11, SUB = 12, REF = 13, MECH = 14;
   let priceSrc = 'min';
   // Precio en centavos según la fuente elegida; -1 si no hay dato
   function priceOf(i) {
@@ -155,6 +155,21 @@
   const refOf = i => words(cards[i][REF]).filter(w => w[0] !== '@');          // tipos de criatura que nombra
   const scopeOf = i => (words(cards[i][REF]).find(w => w[0] === '@') || '');   // alcance del reductor
   const SCOPE_ES = { '@creature': 'criaturas', '@colorless': 'incoloros', '@artifact': 'artefactos', '@instant': 'instantáneos y conjuros', '@noncreature': 'no criaturas', '@any': 'todo' };
+  // Mecánicas del plan de juego (columna MECH, ver server/build/mechanics.js)
+  const M = { copy: 1, tokens: 2, counters: 4, sacrifice: 8, graveyard: 16, blink: 32, spells: 64, lands: 128, voltron: 256, artifacts: 512 };
+  const MECH_ES = { copy: 'copias', tokens: 'fichas', counters: 'contadores +1/+1', sacrifice: 'sacrificio', graveyard: 'cementerio', blink: 'parpadeo', spells: 'hechizos', lands: 'tierras', voltron: 'equipo y auras', artifacts: 'artefactos' };
+  const mechBits = i => cards[i][MECH] || 0;
+  // Mecánicas del comandante y las que llevan 12+ cartas no tierra del mazo (fichas solo si viene del comandante)
+  function mechOf(cmds, main, qty) {
+    const cmd = cmds.reduce((a, i) => a | mechBits(i), 0);
+    let deck = 0;
+    for (const k of Object.keys(M)) {
+      if (k === 'tokens') continue;
+      const n = main.reduce((a, i) => a + (!(cards[i][TB] & T.land) && (mechBits(i) & M[k]) ? qty.get(i) : 0), 0);
+      if (n >= 12) deck |= M[k];
+    }
+    return { cmd, deck: deck & ~cmd };
+  }
   const isMember = (i, t) => { const su = subOf(i); return su.includes(t) || (su[0] === '*' && (cards[i][TB] & T.creature) !== 0); };
   // Tribu del mazo: los tipos que nombra el comandante y lleva el mazo (≥ 5), o el tipo de 12+ criaturas
   function tribeOf(cmds, main, qty) {
@@ -183,6 +198,11 @@
     // reductor general: vale si el mazo tiene bastantes hechizos de su alcance (12+)
     if (has(i, R.reducer) && scopeOf(i) === '@chosen' && ctx.tribe.types.length) up(0.9, 'reductor de coste (tipo elegido: ' + ctx.tribe.types[0] + ')');
     if (has(i, R.reducer)) { const sc = scopeOf(i); if (sc && (ctx.scope[sc] || 0) >= 12) up(0.65, 'reductor de coste (' + SCOPE_ES[sc] + ')'); else up(0.4, 'reductor de coste poco útil aquí'); }
+    const mb = mechBits(i);
+    if (ctx.mech && mb) for (const k of Object.keys(M)) {
+      if (mb & ctx.mech.cmd & M[k]) up(0.75, MECH_ES[k] + ', como ' + ctx.cmdName);
+      else if (mb & ctx.mech.deck & M[k]) up(0.6, MECH_ES[k] + ' (plan del mazo)');
+    }
     if (ctx.synergy) {
       const v = ctx.synergy.get(i) || 0, inc = (ctx.synergy.incl && ctx.synergy.incl.get(i)) || 0;
       up(v, inc >= 0.4 ? 'en ' + Math.round(inc * 100) + '% de los mazos de ' + ctx.cmdName : 'jugada con ' + ctx.cmdName);
@@ -243,7 +263,9 @@
     const tribe = tribeOf(cmds, main, qty);
     const nl = main.filter(i => !isLand(i)), cq = pred => nl.reduce((a, i) => a + (pred(cards[i]) ? qty.get(i) : 0), 0);
     const scope = { '@creature': cq(c => c[TB] & T.creature), '@colorless': cq(c => !c[CI]), '@artifact': cq(c => c[TB] & T.artifact), '@instant': cq(c => c[TB] & (T.instant | T.sorcery)), '@noncreature': cq(c => !(c[TB] & T.creature)), '@any': cq(() => true) };
-    const synCtx = { scope, tribe, synergy: opts.synergy || null, cmdName: cmds.length ? cards[cmds[0]][N].split(',')[0] : 'tu comandante' };
+    const mech = mechOf(cmds, main, qty);
+    const pins = new Set([...(opts.pins || [])].filter(i => inDeck.has(i)));
+    const synCtx = { scope, tribe, mech, synergy: opts.synergy || null, cmdName: cmds.length ? cards[cmds[0]][N].split(',')[0] : 'tu comandante' };
     const syn = new Map();
     main.forEach(i => { const x = synOf(synCtx, i); if (x.s > 0) syn.set(i, x); });
     const nlCount = count(i => !isLand(i));
@@ -324,7 +346,7 @@
     if (gcs.length || included.some(c => c.infinite || c.win) || avgMV < 2.6) est = 3;
     if (gcs.length > 3 || mld.length || twoEarly.length) est = 4;
 
-    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax, plan: opts.plan || null, tribe, syn, synCtx, synergy: opts.synergy || null };
+    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax, plan: opts.plan || null, tribe, mech, pins, pinsKey: opts.pinsKey || '', syn, synCtx, synergy: opts.synergy || null };
   }
 
   // Puntuación de corte: alta = mejor candidato a salir
@@ -358,9 +380,10 @@
     const th = themeOf(rep.plan);
     const hard = i => (has(i, R.mld) && rep.bracket <= 3) || (isGC(i) && rep.gcs.length > rep.gcMax);
     const synS = i => (rep.syn && rep.syn.get(i) ? rep.syn.get(i).s : 0);
-    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic) && !protectedByGoal(rep, i) && (synS(i) < 0.6 || hard(i)))
+    return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic) && !protectedByGoal(rep, i) && ((synS(i) < 0.6 && !(rep.pins && rep.pins.has(i))) || hard(i)))
       .map(i => {
         const c = cards[i], why = [];
+        if (rep.pins && rep.pins.has(i)) why.push('protegida, pero incumple el Bracket');
         if (has(i, R.mld) && rep.bracket <= 3) why.push('MLD: prohibido en B3');
         if (isGC(i) && rep.gcs.length > rep.gcMax) why.push('Game Changer de sobra');
         if (c[MV] >= 6) why.push(`VM ${c[MV]}`);
@@ -683,6 +706,6 @@
   }
 
   const api = { init, parse, analyze, suggestName, groupAlmost, autoPlan, edhrecSlug, edhrecCompare, priceOf, setPriceSource: s => { priceSrc = s; }, affordable, cutCandidates, suggest, gcAdvice, replacementFor, prosCons, simulate, exportList, find, comboInfo,
-    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK }, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest, synergyOf: (rep, i) => synOf(rep.synCtx, i) };
+    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK, MECH }, M, MECH_ES, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest, synergyOf: (rep, i) => synOf(rep.synCtx, i) };
 export default api;
 export const DeckEngine = api;

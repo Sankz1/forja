@@ -71,3 +71,52 @@ test('reductor del tipo elegido vale como tribal si el mazo tiene tribu', () => 
   assert.ok(x.s >= 0.9); assert.match(x.why, /tipo elegido/);
   assert.ok(E.synergyOf(E.analyze(E.parse(deckText()), { bracket: 3 }), id('Reductor Elegido')).s < 0.6);
 });
+
+// ---------- mecánicas del comandante y del mazo; cartas protegidas ----------
+const { deckWith, deckCopy } = await import('./helpers/mini-cards.js');
+const copyDeck = (o = {}) => E.analyze(E.parse(deckCopy()), Object.assign({ bracket: 3 }, o));
+
+test('mecánica del comandante: las cartas de copias puntúan 0,75 con motivo', () => {
+  const r = copyDeck();
+  assert.equal(r.total, 100);
+  assert.ok(r.mech.cmd & E.M.copy);
+  const x = r.syn.get(id('Copia Mazo 0'));
+  assert.ok(x.s >= 0.75, JSON.stringify(x));
+  assert.match(x.why, /copias, como Copia Comandante/);
+  assert.ok(r.syn.get(id('Ficha Mazo 0')).s >= 0.75);
+});
+
+test('mecánica del comandante: ni cortes ni plan tocan las cartas de copias', () => {
+  const r = copyDeck();
+  assert.ok(!E.cutCandidates(r, 20).some(x => /^Copia Mazo/.test(E.cards[x.i][0])));
+  assert.ok(!E.autoPlan(r, {}).steps.some(st => st.cut >= 0 && /^Copia Mazo/.test(E.cards[st.cut][0])));
+});
+
+test('mecánica del mazo: 12+ cartas valen 0,6; fichas solo si las tiene el comandante', () => {
+  const rc = E.analyze(E.parse(deckWith('Verde Comandante', [['Contador Mazo', 12]])), { bracket: 3 });
+  assert.equal(rc.total, 100);
+  assert.ok(rc.mech.deck & E.M.counters);
+  assert.ok(rc.syn.get(id('Contador Mazo 0')).s >= 0.6);
+  const rt = E.analyze(E.parse(deckWith('Verde Comandante', [['Ficha Extra', 12]])), { bracket: 3 });
+  assert.equal(rt.mech.deck & E.M.tokens, 0);
+  assert.equal((rt.syn.get(id('Ficha Extra 0')) || { s: 0 }).s, 0);
+});
+
+test('mecánicas: sin comandante o sin columna MECH no rompe', () => {
+  const r = E.analyze(E.parse(deckText().replace('Commander\n1 Verde Comandante\n\n', '')), { bracket: 3, commanders: [] });
+  assert.equal(r.mech.cmd, 0);
+  const row = E.cards[id('Copia Mazo 5')], keep = row[14];
+  row.length = 14;
+  try { assert.doesNotThrow(() => copyDeck()); } finally { row[14] = keep; }
+});
+
+test('protegidas: no se proponen para cortar salvo corte obligatorio de Bracket', () => {
+  const pin = id('Relleno Mazo 0'), mld = id('MLD Mazo');
+  assert.ok(E.cutCandidates(copyDeck(), 40).some(x => x.i === pin), 'sin proteger sí es candidata');
+  const r = copyDeck({ pins: new Set([pin, mld, id('Tema Fuera 0')]) });
+  assert.ok(!E.cutCandidates(r, 40).some(x => x.i === pin));
+  assert.ok(!E.autoPlan(r, {}).steps.some(st => st.cut === pin));
+  assert.ok(!r.pins.has(id('Tema Fuera 0')), 'solo cartas del mazo');
+  const m = E.cutCandidates(r, 40).find(x => x.i === mld);
+  assert.ok(m); assert.match(m.why.join(', '), /protegida/);
+});

@@ -46,6 +46,14 @@ export function makeDb() {
   add('Reductor Incoloro', 2, T.artifact, R.reducer, { rank: 12650, ref: '@colorless' });
   add('Apoyo Dragon', 3, 8, 0, { rank: 12700, ref: 'Dragon' });
   add('Robo Dragon', 2, T.creature, R.draw, { rank: 3500, sub: 'Dragon' });
+  // Mecánicas (columna MECH): comandante de copias, cartas de copias sin rol, fichas, MLD y contadores
+  const M = { copy: 1, tokens: 2, counters: 4 };
+  add('Copia Comandante', 6, T.creature | T.legendary | T.canCmd, 0, { rank: 95, mech: M.copy | M.tokens });
+  for (let k = 0; k < 6; k++) add('Copia Mazo ' + k, 4, T.creature, 0, { rank: 14000 + k, mech: M.copy });
+  for (let k = 0; k < 3; k++) add('Ficha Mazo ' + k, 3, T.sorcery, 0, { rank: 14100 + k, mech: M.tokens });
+  add('MLD Mazo', 4, T.sorcery, 256, { rank: 14200 });
+  for (let k = 0; k < 12; k++) add('Contador Mazo ' + k, 3, T.creature, 0, { rank: 14300 + k, mech: M.counters });
+  for (let k = 0; k < 12; k++) add('Ficha Extra ' + k, 3, T.sorcery, 0, { rank: 14400 + k, mech: M.tokens });
   return { cards: { cards, scryfall: 'test', spellbook: 'test' }, combos: { combos: [], features: [] } };
 }
 
@@ -66,3 +74,14 @@ export function deckDragon() {
   fill.forEach(([b, n]) => { for (let k = 0; k < n; k++) lines.push('1 ' + b + ' ' + k); });
   return lines.join(String.fromCharCode(10));
 }
+
+// 100 cartas: comandante + 36 Forest + extras [nombre base, n] + relleno de soporte hasta 100
+export function deckWith(cmd, extras) {
+  const lines = ['Commander', '1 ' + cmd, '', 'Deck', '36 Forest'];
+  let n = 37;
+  extras.forEach(([b, c]) => { for (let k = 0; k < c; k++) { lines.push('1 ' + (c === 1 && !/ d+$/.test(b) && b === 'MLD Mazo' ? b : b + ' ' + k)); n++; } });
+  const fill = [['Rampa Mazo', 10], ['Robo Mazo', 10], ['Remocion Mazo', 8], ['Barrido Mazo', 3], ['Proteccion Mazo', 5], ['Recursion Mazo', 3], ['Relleno Mazo', 24]];
+  for (const [b, c] of fill) for (let k = 0; k < c && n < 100; k++, n++) lines.push('1 ' + b + ' ' + k);
+  return lines.join(String.fromCharCode(10));
+}
+export const deckCopy = () => deckWith('Copia Comandante', [['Copia Mazo', 6], ['Ficha Mazo', 3], ['MLD Mazo', 1]]);
