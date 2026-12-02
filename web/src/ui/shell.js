@@ -22,6 +22,7 @@ import E from '../engine.js';
 import { state, store } from '../state.js';
 import { SAMPLE_DECK } from '../sample.js';
 import { restorePlan, synergyFor } from '../gameplan.js';
+import { pinSet, pinsKeyOf } from '../pins.js';
 import { setOriginal, ensureOriginal, isModified, revertToOriginal } from '../original.js';
 import { startDeck, routeFor } from '../first-run.js';
 import { $, esc, money, addsCost, toast, ciPips, installImgFallback, installPreview } from './common.js';
@@ -80,7 +81,9 @@ export function run(opts = {}) {
   const prevAdds = keep ? new Set(state.adds) : new Set(), prevCuts = keep ? new Set(state.cuts) : new Set();
   // plan de juego: se restaura al cambiar de comandante
   if ((cmds.length ? E.edhrecSlug(cmds) : '') !== state.gameplanSlug) restorePlan(state, E, cmds);
-  state.rep = E.analyze(parsed, { bracket: state.bracket, commanders: cmds, plan: state.gameplan, synergy: synergyFor(state, E, cmds) });
+  // protegidas del comandante (Mejoras): el análisis no las propone para cortar
+  state.pinsKey = pinsKeyOf(state.gameplanSlug);
+  state.rep = E.analyze(parsed, { bracket: state.bracket, commanders: cmds, plan: state.gameplan, synergy: synergyFor(state, E, cmds), pins: pinSet(E, state.gameplanSlug), pinsKey: state.pinsKey });
   document.body.classList.toggle('nodeck', !state.rep.total);   // sin lista: oculta veredicto y cifras vacías
   state.lastText = text;
   state.adds = new Set([...prevAdds].filter(i => !state.rep.inDeck.has(i)));

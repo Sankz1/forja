@@ -5,7 +5,7 @@ export const state = {
   texts: null, textsLoading: false, textsStale: false,
   bracket: 3, budget: 0, total: 0, src: 'min',
   plan: null, edh: {},
-  gameplan: null, gameplanSlug: '', themes: null, cmdSyn: null,
+  gameplan: null, gameplanSlug: '', themes: null, cmdSyn: null, pinsKey: '',
   rep: null, parsed: null,
   adds: new Set(), cuts: new Set(),
   comboFilter: 'all', undo: [],

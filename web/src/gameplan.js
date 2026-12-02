@@ -81,4 +81,4 @@ export async function setPlan(state, E, sel, { onChange } = {}) {
 // El análisis actual se hizo con otro plan (p. ej. el tema llegó mientras se veía otra vista)
 // Sinergia del comandante que corresponde a estos comandantes (o null)
 export const synergyFor = (state, E, cmds) => (state.cmdSyn && cmds && cmds.length && state.cmdSyn.slug === E.edhrecSlug(cmds) ? state.cmdSyn.score : null);
-export const planStale = state => !!state.rep && (state.rep.plan !== (state.gameplan || null) || (state.rep.synergy || null) !== (state.cmdSyn ? state.cmdSyn.score : null));
+export const planStale = state => !!state.rep && (state.rep.plan !== (state.gameplan || null) || (state.rep.synergy || null) !== (state.cmdSyn ? state.cmdSyn.score : null) || (state.rep.pinsKey || '') !== (state.pinsKey || ''));
