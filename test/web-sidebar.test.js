@@ -33,3 +33,8 @@ test('auto: ~2 min sin que empiece ningún refresco → para en silencio', () =>
 test('manual: al terminar sin cambios avisa "ya al día"', () => {
   assert.equal(pollStep({ built: 'B1', refreshing: false }, watch({ auto: false, seen: true }), NOW + 5000), 'same');
 });
+
+test('índice: Lista encabeza el menú, luego Mazo', async () => {
+  const { NAV } = await import('../web/src/ui/sidebar.js');
+  assert.deepEqual(NAV.slice(0, 2).map(x => x[0]), ['lista', 'mazo']);
+});
