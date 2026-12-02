@@ -92,6 +92,12 @@ export function cardRow(i, o) {
     if (inDeck && !state.rep.cmds.includes(i)) btn = '<button class="tg cut" data-cut="' + i + '" aria-pressed="' + state.cuts.has(i) + '" aria-label="Cortar ' + esc(c[C.N]) + '">−</button>';
     else if (!inDeck) btn = '<button class="tg add" data-add="' + i + '" aria-pressed="' + state.adds.has(i) + '" aria-label="Añadir ' + esc(c[C.N]) + '">+</button>';
   }
+  // candado (Mejoras): protege la carta de los cortes propuestos
+  if (o.pin) {
+    const on = !!(state.rep && state.rep.pins && state.rep.pins.has(i));
+    const lock = '<button class="tg pin" type="button" data-pin="' + i + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Desproteger ' : 'Proteger ') + esc(c[C.N]) + '" title="' + (on ? 'Protegida: toca para quitar' : 'Proteger: no proponer cortarla') + '"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="' + (on ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2') + '"/></svg></button>';
+    btn = '<div class="acts">' + lock + btn + '</div>';
+  }
   return '<div class="card" data-preview="' + i + '"><button class="thumb" type="button" data-card="' + i + '" aria-label="Ver ' + esc(c[C.N]) + '" style="--ci:' + ciBar(c[C.CI]) + '">' + cardImg(i, 'small') + '</button><div><div class="nm"><a href="' + sfLink(c[C.N]) + '" target="_blank" rel="noopener">' + esc(c[C.N]) + '</a>' + manaCost(c[C.COST]) + tags.join(' ') + '</div><div class="meta">' + esc(meta) + (o.why ? ' — ' + esc(o.why) : '') + '</div></div>' + btn + '</div>';
 }
 

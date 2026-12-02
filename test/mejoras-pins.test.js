@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import E from '../web/src/engine.js';
+import { state } from '../web/src/state.js';
+import { makeDb, deckCopy } from './helpers/mini-cards.js';
+import { cardRow } from '../web/src/ui/common.js';
+import { synLineHtml, pinsPanelHtml } from '../web/src/views/mejoras-syn.js';
+
+E.init(makeDb().cards, { combos: [], features: [] });
+const id = n => E.find(n);
+const rep = pins => E.analyze(E.parse(deckCopy()), { bracket: 3, pins: new Set(pins || []) });
+
+test('cardRow con pin: botón candado con estado y etiqueta', () => {
+  state.rep = rep([id('Relleno Mazo 0')]);
+  const on = cardRow(id('Relleno Mazo 0'), { pin: true }), off = cardRow(id('Relleno Mazo 1'), { pin: true });
+  assert.match(on, /data-pin="\d+"[^>]*aria-pressed="true"/);
+  assert.match(on, /aria-label="Desproteger Relleno Mazo 0"/);
+  assert.match(off, /aria-pressed="false"[^>]*aria-label="Proteger Relleno Mazo 1"/);
+  assert.doesNotMatch(cardRow(id('Relleno Mazo 1')), /data-pin/);
+});
+
+test('línea de sinergia: nombra las mecánicas del comandante', () => {
+  const h = synLineHtml(rep(), E);
+  assert.match(h, /Sinergia detectada/);
+  assert.match(h, /copias/);
+  assert.match(h, /fichas/);
+});
+
+test('panel Protegidas: lista las protegidas con botón para quitar; vacío si no hay', () => {
+  const row = (i, o) => cardRow(i, o);
+  state.rep = rep([id('Relleno Mazo 0')]);
+  const h = pinsPanelHtml(state.rep, E, row);
+  assert.match(h, /Protegidas/);
+  assert.match(h, /Relleno Mazo 0/);
+  assert.match(h, /data-pin/);
+  state.rep = rep();
+  assert.equal(pinsPanelHtml(state.rep, E, row), '');
+});

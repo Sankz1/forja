@@ -4,6 +4,8 @@ import { registerView, renderDock, run, currentView } from '../ui/shell.js';
 import { loadThemes, setPlan, planStale } from '../gameplan.js';
 import { loadComboSteps } from '../data.js';
 import { esc, money, cardRow, toast, prefetchImgs, ST_ES } from '../ui/common.js';
+import { synLineHtml, pinsPanelHtml } from './mejoras-syn.js';
+import { togglePin } from '../pins.js';
 
 // Nombre visible del plan de juego elegido
 function planName(state, E) {
@@ -74,7 +76,7 @@ function planHtml(state, E, row) {
   const lim = state.total > 0 ? state.total * 100 : 0;
   const bar = lim ? '<div class="budgetbar" aria-hidden="true"><span class="' + (p.spent > lim ? 'over' : '') + '" style="width:' + Math.min(100, p.spent / lim * 100) + '%"></span></div>' : '';
   const steps = p.steps.map(st => '<div class="swap">' +
-      (st.cut >= 0 ? row(st.cut, { toggle: false, tag: '<span class="pill bad">sale</span>' }) : '<div class="swap-none">—</div>') +
+      (st.cut >= 0 ? row(st.cut, { toggle: false, pin: true, tag: '<span class="pill bad">sale</span>' }) : '<div class="swap-none">—</div>') +
       '<span class="arrow" aria-hidden="true">→</span>' +
       (st.add >= 0 ? row(st.add, { toggle: false, tag: '<span class="pill ok">entra</span>' }) : '<div class="empty slim">Sin reemplazo dentro del presupuesto: pon una tierra básica.</div>') +
       '<span class="why">' + esc(st.why) + '</span></div>').join('');
@@ -92,13 +94,8 @@ const sec = (title, sub, inner, cls) => '<section class="panel' + (cls ? ' ' + c
 function render(state, E) {
   const r = state.rep, C = E.col, opts = { budget: state.budget };
   const row = cardRow;
-  // qué sinergia está usando el motor para cortar y añadir
-  const nRed = r.main.filter(i => E.cards[i][C.ROLES] & E.R.reducer).length;
-  const synBits = [];
-  if (r.tribe && r.tribe.types.length) synBits.push('tribu ' + r.tribe.types.map(esc).join(' y ') + ' (' + r.tribe.n + ' cartas)');
-  if (nRed) synBits.push(nRed + ' reductor' + (nRed > 1 ? 'es' : '') + ' de coste');
-  if (r.synergy) synBits.push('cartas más jugadas con ' + esc(r.synCtx.cmdName) + ' en EDHREC');
-  const synLine = synBits.length ? '<p class="note synline"><b>Sinergia detectada:</b> ' + synBits.join(' · ') + '. Estas cartas no se proponen como corte y pesan más al sugerir.</p>' : '';
+  // qué sinergia está usando el motor para cortar y añadir, y las protegidas a mano
+  const synLine = synLineHtml(r, E) + pinsPanelHtml(r, E, row);
   let html = synLine + selectorHtml(state, E) + planHtml(state, E, row);
   // 1. Game Changers
   const g = E.gcAdvice(r, opts);
@@ -124,7 +121,7 @@ function render(state, E) {
       '<div class="cards one">' + (s.length ? s.map(i => row(i, { meta: 'VM ' + E.cards[i][C.MV] + ' · EDHREC #' + E.cards[i][C.RANK] })).join('') : '<div class="empty">Sin candidatas con este presupuesto.</div>') + '</div>');
   }).join('') +
   // 4. Cortes
-    sec('Candidatas a salir', 'Cartas que aportan menos según rol, coste, uso en EDHREC y combos.', '<div class="cards one">' + E.cutCandidates(r, 8).map(x => row(x.i, { why: x.why.join(', ') })).join('') + '</div>') +
+    sec('Candidatas a salir', 'Cartas que aportan menos según rol, coste, uso en EDHREC y combos.', '<div class="cards one">' + E.cutCandidates(r, 8).map(x => row(x.i, { pin: true, why: x.why.join(', ') })).join('') + '</div>') +
   '</div>';
   return '<div class="mejoras">' + html + '</div>';
 }
@@ -152,6 +149,14 @@ function bind(root, state, E, { signal }) {
     const p = setPlan(state, E, sel, { onChange: refresh });
     refresh();
     p.catch(() => {});
+  }, { signal });
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-pin]');
+    if (!b || !state.gameplanSlug) return;
+    const i = +b.dataset.pin, on = togglePin(state.gameplanSlug, E.cards[i][E.col.N]);
+    if (on) state.cuts.delete(i);
+    toast(on ? 'Protegida: no se propondrá cortarla' : 'Ya no está protegida');
+    refresh();
   }, { signal });
   root.addEventListener('click', e => {
     if (!e.target.closest('#useplan')) return;
