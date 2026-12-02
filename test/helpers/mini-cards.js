@@ -1,13 +1,13 @@
 // Base de cartas sintética para probar el motor sin datos reales.
-// Columnas: [N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK, SUB, REF]
+// Columnas: [N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK, SUB, REF, MECH]
 const T = { creature: 1, land: 2, artifact: 4, sorcery: 32, legendary: 256, basic: 512, canCmd: 1024 };
 const R = { ramp: 1, draw: 2, removal: 4, wipe: 8, protection: 32, recursion: 64, reducer: 1024 };
 const G = 16, U = 2;
 
 export function makeDb() {
   const cards = [];
-  const add = (name, mv, tb, roles, { rank = 5000, price = 100, ci = G, flags = 0, prod = 0, sub = '', ref = '' } = {}) => {
-    cards.push([name, mv, tb, ci, '00001', rank, flags, roles, price, prod, '', -1, sub, ref]);
+  const add = (name, mv, tb, roles, { rank = 5000, price = 100, ci = G, flags = 0, prod = 0, sub = '', ref = '', mech = 0 } = {}) => {
+    cards.push([name, mv, tb, ci, '00001', rank, flags, roles, price, prod, '', -1, sub, ref, mech]);
     return cards.length - 1;
   };
   add('Verde Comandante', 4, T.creature | T.legendary | T.canCmd, 0, { rank: 100 });

@@ -9,6 +9,7 @@ import { streamArray } from 'stream-json/streamers/stream-array.js';
 import { streamValues } from 'stream-json/streamers/stream-values.js';
 import { classify, CI, TYPEB, MLD_FP, py } from './classify.js';
 import { subtypesOf, typeRefs, reducerScope } from './typal.js';
+import { mechanicsOf } from './mechanics.js';
 import { SHARDS, shardOf } from '../../shared/combo-shard.js';
 
 const SKIP_LAYOUT = new Set(['token', 'double_faced_token', 'emblem', 'art_series', 'planar', 'scheme', 'vanguard', 'augment', 'host', 'reversible_card']);
@@ -156,7 +157,7 @@ async function readCards(oraclePath, tagger, ck) {
     const ckp = ck.prices.get(c.name.split(' // ')[0].toLowerCase());
     const ckc = ckp ? pyRound(ckp[0] * 100) : -1;
     byOracle.set(c.oracle_id, cards.length);
-    cards.push([c.name, Math.trunc(mv), tb, ci, pips, rank, flags, roles, price, prod, cost, ckc, subtypesOf(tl, txt), '']);
+    cards.push([c.name, Math.trunc(mv), tb, ci, pips, rank, flags, roles, price, prod, cost, ckc, subtypesOf(tl, txt), '', mechanicsOf(txt, c.name)]);
     const f0 = nonEmpty(c.card_faces) ? c.card_faces[0] : {};
     const src = c.power != null || c.loyalty != null ? c : f0;
     let pt = '';
