@@ -388,7 +388,7 @@
         if (isGC(i) && rep.gcs.length > rep.gcMax) why.push('Game Changer de sobra');
         if (c[MV] >= 6) why.push(`VM ${c[MV]}`);
         if (!(c[ROLES] & (255 | R.reducer)) && !synS(i)) why.push('sin rol de soporte');
-        if (synS(i)) why.push('poca sinergia (' + rep.syn.get(i).why + ')');
+        if (synS(i)) { const w = rep.syn.get(i).why; why.push(/^jugada con /.test(w) ? 'poco ' + w : /^en \d+% /.test(w) ? 'solo ' + w : 'poca sinergia (' + w + ')'); }
         if (c[RANK] > 12000) why.push('muy poco jugada en EDHREC');
         if (th && !th.score.get(i)) why.push('fuera del tema ' + th.name);
         if (!why.length) why.push(c[RANK] < 999999 ? `rango EDHREC #${c[RANK]}` : 'sin datos de uso');

@@ -24,7 +24,7 @@ import { SAMPLE_DECK } from '../sample.js';
 import { restorePlan, synergyFor } from '../gameplan.js';
 import { pinSet, pinsKeyOf } from '../pins.js';
 import { setOriginal, ensureOriginal, isModified, revertToOriginal } from '../original.js';
-import { startDeck, routeFor } from '../first-run.js';
+import { startDeck, routeFor, needsCmdNote } from '../first-run.js';
 import { $, esc, money, addsCost, toast, ciPips, installImgFallback, installPreview } from './common.js';
 import { sidebarHtml, updateSidebar, setNavCurrent, bindSidebar, initDataStatus, NAV } from './sidebar.js';
 
@@ -91,7 +91,7 @@ export function run(opts = {}) {
   state.sim = null; state.hand = []; state.plan = null;
   const notes = [];
   if (parsed.unknown.length) notes.push('<b>No reconocidas (' + parsed.unknown.length + '):</b> ' + parsed.unknown.slice(0, 20).map(u => { const g = E.suggestName(u, false); return esc(u) + (g >= 0 ? ' <span class="meta">(¿' + esc(E.cards[g][C.N]) + '?)</span>' : ''); }).join(', ') + (parsed.unknown.length > 20 ? '…' : '') + '. Los nombres deben ir en inglés.');
-  if (!cmds.length) notes.push('<b>No encontré el comandante.</b> Escríbelo en el campo "Comandante" o márcalo en la lista con una sección "Commander" o con *CMDR*.');
+  if (needsCmdNote(parsed.list.length, cmds.length)) notes.push('<b>No encontré el comandante.</b> Escríbelo en el campo "Comandante" o márcalo en la lista con una sección "Commander" o con *CMDR*.');
   cmds.forEach(i => { if (!(E.cards[i][C.TB] & E.T.canCmd)) notes.push('<b>' + esc(E.cards[i][C.N]) + '</b> no puede ser comandante.'); });
   if (cmds.length === 2 && !cmds.every(i => E.cards[i][C.TB] & (E.T.partner | E.T.background))) notes.push('Dos comandantes solo valen con Partner, Friends forever, Background o similar: revisa la pareja.');
   if (state.cmdBad) { const g = E.suggestName(state.cmdBad, true); notes.push('No encuentro «' + esc(state.cmdBad) + '».' + (g >= 0 ? ' ¿Quisiste decir <button class="chip" data-cmdfix="' + g + '">' + esc(E.cards[g][C.N]) + '</button>?' : ' Escribe el nombre en inglés.')); }

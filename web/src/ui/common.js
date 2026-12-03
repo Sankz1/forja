@@ -11,7 +11,7 @@ export const $ = s => document.querySelector(s);
 export const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export const pct = x => Math.round(x * 100) + '%';
 export const CI_COL = { W: '#efe3b8', U: '#2c78c4', B: '#5a5257', R: '#d4372c', G: '#1f7a43', C: '#b9b2ae' };
-export const ROLE_ES = { ramp: 'rampa', draw: 'robo', removal: 'remoción', wipe: 'barrido', counter: 'counter', protection: 'protección', recursion: 'recursión', tutor: 'tutor', mld: 'MLD', extra: 'turno extra' };
+export const ROLE_ES = { ramp: 'rampa', draw: 'robo', removal: 'remoción', wipe: 'barrido', counter: 'contrahechizo', protection: 'protección', recursion: 'recursión', tutor: 'tutor', mld: 'MLD', extra: 'turno extra' };
 export const ST_ES = { ok: 'Apto B3', warn: 'Aviso', bad: 'Rompe B3' };
 
 // ---------- toast ----------

@@ -15,12 +15,13 @@ export function synLineHtml(r, E) {
 }
 
 // Panel "Protegidas": las que el usuario marcó con el candado; vacío si no hay
-export function pinsPanelHtml(r, E, row) {
+export function pinsPanelHtml(r, E, row, outside = []) {
   const list = r.pins ? [...r.pins] : [];
-  if (!list.length) return '';
-  return '<section class="panel pins"><div class="ph"><h2>Protegidas <span class="num">' + list.length + '</span></h2></div><div class="pb">' +
+  if (!list.length && !outside.length) return '';
+  const gone = outside.map(n => '<div class="card gone"><div></div><div><div class="nm">' + esc(n) + '</div><div class="meta">ya no está en el mazo</div></div><button class="tg pin" type="button" data-pinname="' + esc(n) + '" aria-pressed="true" aria-label="Desproteger ' + esc(n) + '">×</button></div>').join('');
+  return '<section class="panel pins"><div class="ph"><h2>Protegidas <span class="num">' + (list.length + outside.length) + '</span></h2></div><div class="pb">' +
     '<p class="sub">No se proponen para cortar, salvo que incumplan el Bracket. Toca el candado para quitarlas.</p>' +
-    '<div class="cards one">' + list.map(i => row(i, { pin: true, toggle: false })).join('') + '</div></div></section>';
+    '<div class="cards one">' + list.map(i => row(i, { pin: true, toggle: false })).join('') + gone + '</div></div></section>';
 }
 
 // Candado en un paso del plan: hace falta comandante, y los cortes forzados (reglas, tierras) no se protegen

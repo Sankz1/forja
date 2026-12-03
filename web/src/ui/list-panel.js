@@ -8,6 +8,8 @@ import { esc, cardRow } from './common.js';
 const DOT_ES = { ok: 'cumple', warn: 'aviso', bad: 'infracción' };
 
 function checksHtml(r) {
+  // sin lista no hay reglas que comprobar: nada en rojo antes de pegar
+  if (!r.total) return '<div class="ph"><h2 id="h-rules">Reglas de Bracket ' + r.bracket + '</h2></div><div class="pb"><p class="empty">Pega una lista para comprobar las reglas.</p></div>';
   const nb = r.checks.filter(c => c.st === 'bad').length, nw = r.checks.filter(c => c.st === 'warn').length;
   const sum = nb || nw ? [nb ? nb + ' rota' + (nb > 1 ? 's' : '') : '', nw ? nw + ' aviso' + (nw > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') : 'todo en regla';
   return '<div class="ph"><h2 id="h-rules">Reglas de Bracket ' + r.bracket + '</h2><span class="meta">' + sum + '</span></div>' +

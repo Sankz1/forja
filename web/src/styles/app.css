@@ -190,6 +190,7 @@ details[open] > summary .chev { transform: rotate(45deg); }
 .tg.add[aria-pressed=true] { background: var(--ok); border-color: var(--ok); color: #0d2a1b; }
 .tg.cut[aria-pressed=true] { background: var(--bad); border-color: var(--bad); color: #3a0a13; }
 .card .acts { display: flex; gap: 6px; }
+.card.gone { opacity: .75; }
 .tg.pin { display: inline-grid; place-items: center; }
 .tg.pin[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #141114; }
 

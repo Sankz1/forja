@@ -44,3 +44,16 @@ test('candado: solo con comandante y no en pasos forzados (reglas o tierras)', a
   assert.equal(planPin({ cut: 3, kind: 'land' }, 'miirym'), false);
   assert.equal(planPin({ cut: 3, kind: 'cut' }, ''), false);
 });
+
+test('panel Protegidas: las que ya no están en el mazo se pueden quitar', () => {
+  state.rep = rep();
+  const h = pinsPanelHtml(state.rep, E, (i, o) => cardRow(i, o), ['Carta Vieja']);
+  assert.match(h, /Carta Vieja/);
+  assert.match(h, /ya no está en el mazo/);
+  assert.match(h, /data-pinname="Carta Vieja"/);
+});
+
+test('rol counter en español', async () => {
+  const { ROLE_ES } = await import('../web/src/ui/common.js');
+  assert.equal(ROLE_ES.counter, 'contrahechizo');
+});

@@ -137,3 +137,11 @@ test('protegidas: en un combo temprano se corta la pieza no protegida', () => {
   const other = first === a ? b : a;
   assert.equal(cutOf(fake(copyDeck({ pins: new Set([first]) }))), other);
 });
+
+test('motivo de corte corto: "poco jugada con <comandante>"', () => {
+  const doc = { decks: 1000, cards: [['Relleno Mazo 3', 100, 1000, 0.1]] };
+  const r = E.analyze(E.parse(deckDragon()), { bracket: 3, synergy: E.themeScore(doc) });
+  const x = E.cutCandidates(r, 40).find(c => c.i === id('Relleno Mazo 3'));
+  assert.ok(x, 'es candidata');
+  assert.ok(x.why.includes('poco jugada con Dragon Comandante'), x.why.join(' | '));
+});

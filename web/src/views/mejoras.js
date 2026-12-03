@@ -5,7 +5,7 @@ import { loadThemes, setPlan, planStale } from '../gameplan.js';
 import { loadComboSteps } from '../data.js';
 import { esc, money, cardRow, toast, prefetchImgs, ST_ES } from '../ui/common.js';
 import { synLineHtml, pinsPanelHtml, planPin } from './mejoras-syn.js';
-import { togglePin } from '../pins.js';
+import { togglePin, getPins } from '../pins.js';
 
 // Nombre visible del plan de juego elegido
 function planName(state, E) {
@@ -95,7 +95,9 @@ function render(state, E) {
   const r = state.rep, C = E.col, opts = { budget: state.budget };
   const row = cardRow;
   // qué sinergia está usando el motor para cortar y añadir, y las protegidas a mano
-  const synLine = synLineHtml(r, E) + pinsPanelHtml(r, E, row);
+  const inDeckNames = new Set([...(r.pins || [])].map(i => E.cards[i][C.N]));
+  const outside = getPins(state.gameplanSlug).filter(n => !inDeckNames.has(n) && !r.inDeck.has(E.find(n)));
+  const synLine = synLineHtml(r, E) + pinsPanelHtml(r, E, row, outside);
   let html = synLine + selectorHtml(state, E) + planHtml(state, E, row);
   // 1. Game Changers
   const g = E.gcAdvice(r, opts);
@@ -151,6 +153,8 @@ function bind(root, state, E, { signal }) {
     p.catch(() => {});
   }, { signal });
   root.addEventListener('click', e => {
+    const g = e.target.closest('[data-pinname]');
+    if (g && state.gameplanSlug) { togglePin(state.gameplanSlug, g.dataset.pinname); toast('Ya no está protegida'); refresh(); return; }
     const b = e.target.closest('[data-pin]');
     if (!b || !state.gameplanSlug) return;
     const i = +b.dataset.pin, on = togglePin(state.gameplanSlug, E.cards[i][E.col.N]);

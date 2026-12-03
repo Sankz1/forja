@@ -14,3 +14,10 @@ test('routeFor: sin cartas siempre va a Lista; con cartas respeta la vista', () 
   assert.equal(routeFor('', true), 'mazo');
   assert.equal(routeFor('xyz', true), 'mazo');
 });
+
+test('lista vacía: sin aviso de comandante hasta que haya cartas', async () => {
+  const { needsCmdNote } = await import('../web/src/first-run.js');
+  assert.equal(needsCmdNote(0, 0), false);
+  assert.equal(needsCmdNote(5, 0), true);
+  assert.equal(needsCmdNote(5, 1), false);
+});

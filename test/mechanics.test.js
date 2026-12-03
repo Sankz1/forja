@@ -49,3 +49,20 @@ test('mechanicsOf: removal que da una ficha al rival no es de fichas', () => {
   assert.ok(!has("Counter target noncreature spell. Its controller creates a 2/2 Bird creature token with flying.", 'tokens'));
   assert.ok(!has('Exile target creature. That player creates a 3/3 Ape token.', 'tokens'));
 });
+
+test('mechanicsOf: sin falsos positivos amplios (botas, surveil, flashback, +1/+1 propio)', () => {
+  assert.ok(!has('Equipped creature has shroud and haste.\nEquip {0}', 'voltron'), 'Lightning Greaves');
+  assert.ok(!has('Surveil 1.\nDraw a card.', 'graveyard'), 'Consider');
+  assert.ok(!has('As an additional cost to cast this spell, discard a card.\nDraw two cards.\nFlashback {2}{R}', 'graveyard'), 'Faithless Looting');
+  assert.ok(!has('Flying\nWhenever you sacrifice a permanent, put a +1/+1 counter on ~ and draw a card.', 'counters', 'Korvold, Fae-Cursed King'));
+  assert.ok(!has("You may have this creature enter as a copy of a creature you control, except it enters with an additional +1/+1 counter on it.", 'counters'), 'Spark Double');
+  assert.ok(has('Equipped creature gets +2/+2.\nEquip {2}', 'voltron'));
+  assert.ok(has('Put a +1/+1 counter on each creature you control.', 'counters'));
+  assert.ok(has('At the beginning of combat on your turn, proliferate.', 'counters'), 'Atraxa');
+  assert.ok(has('Return target creature card from your graveyard to the battlefield.', 'graveyard'));
+});
+
+test('mechanicsOf: Hardened Scales es de contadores; Sram de equipo y auras', () => {
+  assert.ok(has('If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.', 'counters'));
+  assert.ok(has('Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.', 'voltron', 'Sram, Senior Edificer'));
+});

@@ -9,13 +9,16 @@ const rx = {
   copy: [new RegExp(`\\benters? as a copy of|\\btokens? that${A}s a copy of|\\btokens? that are copies of|\\bcopy of (?:target|equipped|enchanted|another|each|it|that|a|any) [^.]*?(?:creature|permanent|artifact|enchantment)|legend rule["”]? doesn${A}t apply`)],
   // el rival recibe la ficha (Beast Within, Pongify…): no es plan de fichas
   tokens: [/(?<!(?:its controller|that player|its owner|target opponent|each opponent) )\bcreates? [^.]*?\btokens?\b/],
-  counters: [/\+1\/\+1 counters?/],
+  // contadores para el mazo (no el +1/+1 que se pone a sí misma): sobre otras, por cada contador, proliferar
+  counters: [/\+1\/\+1 counters? on (?:each|target|another|up to|all|other|that creature|those creatures|a creature)/, /for each \+1\/\+1 counter/, /with (?:a|one or more) \+1\/\+1 counters? on (?:it|them)/, /\bproliferate\b/, /\+1\/\+1 counters? would be put/, /\+1\/\+1 counters? (?:on|onto) creatures you control/],
   sacrifice: [/\bsacrifice (?:a|an|another|one|two|three|x|any number of) (?:\w+ )?(?:creature|permanent|artifact)/, /whenever (?:a|another|one or more) (?:other )?(?:nontoken )?creatures? you control (?:dies|die)/],
-  graveyard: [/\b(?:from|in) (?:your|a|any) graveyard/, /\bmills?\b/, /\bsurveil/, /\bdredge/, /\bflashback/, /\bunearth/],
+  // surveil y flashback sueltos no hacen un plan de cementerio
+  graveyard: [/\b(?:from|in) (?:your|a|any) graveyard/, /\bmills?\b/, /\bdredge/, /\bunearth/],
   blink: [/\bexile [^.]*?you (?:control|own)[^]{0,120}?return (?:it|that card|them|those cards|the exiled cards?) to the battlefield/, /\bflicker/],
   spells: [/whenever you cast (?:an? |your )?(?:instant|sorcery|noncreature)/, /\bcopy target (?:instant|sorcery)/, /instant (?:and|or) sorcery spells you cast/, /\bmagecraft\b/, /\bprowess\b/],
   lands: [/\blandfall\b/, /whenever a land (?:you control )?enters/, /play an additional land/, /\bplay lands from/, /lands? cards? from your graveyard/],
-  voltron: [/\bequipped creature\b/, /\benchanted creature (?:gets \+|has)/, /\bequip\b/],
+  // equipo y auras que hacen crecer (no botas de protección)
+  voltron: [/\bequipped creature gets \+/, /\benchanted creature gets \+/, /for each (?:aura|equipment)/, /(?:auras|equipment) you control/, /\bequipped creatures? you control\b/, /whenever you cast an? (?:aura|equipment)/],
   artifacts: [/whenever (?:an|another|one or more) (?:nontoken )?artifacts? (?:you control )?(?:enters?|is put)/, /artifacts? you control (?:get|have)/, /for each artifact you control/, /\baffinity for artifacts\b/, /\bimprovise\b/]
 };
 // fichas que no son de plan (rampa, robo, comida…) no cuentan como "fichas"
