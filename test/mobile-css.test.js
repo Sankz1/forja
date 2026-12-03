@@ -22,3 +22,12 @@ test('móvil: zona segura, campos de 16px, sin destello al tocar y sin zoom bloq
   assert.match(css, /\.toast \{[^}]*env\(safe-area-inset-bottom/);
   assert.doesNotMatch(css, /cubic-bezier\([^)]*1\.[1-9]\)/, 'easing sin rebote');
 });
+
+test('móvil fase 2: barra inferior, cifras solo en Resumen, Analizar fijo y temas en una fila', () => {
+  const css = read('web/src/styles/app.css') + read('web/src/styles/views.css');
+  assert.match(css, /\.tabbar \{[^}]*position: fixed[^}]*env\(safe-area-inset-bottom/);
+  assert.match(css, /body:not\(\[data-view=resumen\]\) \.kpis \{ display: none; \}/);
+  assert.match(css, /\.listgrid \.actions \{[^}]*position: sticky/);
+  assert.match(css, /\.gameplan \.filt \{[^}]*overflow-x: auto/);
+  assert.match(css, /\.scrim/);
+});

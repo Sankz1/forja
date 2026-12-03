@@ -43,3 +43,11 @@ test('logo: lleva a Lista', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../web/src/ui/sidebar.js', import.meta.url), 'utf8');
   assert.match(src, /class="logo" href="#lista"/);
 });
+
+test('barra inferior (móvil): Lista, Mazo, Mejoras, Resumen y Más', async () => {
+  const { tabbarHtml } = await import('../web/src/ui/sidebar.js');
+  const h = tabbarHtml();
+  assert.deepEqual([...h.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]), ['lista', 'mazo', 'mejoras', 'resumen']);
+  assert.match(h, /id="moreBtn"[^>]*aria-controls="sideBody"/);
+  assert.match(h, /aria-label="Secciones principales"/);
+});

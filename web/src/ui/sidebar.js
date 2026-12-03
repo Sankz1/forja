@@ -21,6 +21,16 @@ const ICON = {
 export const NAV = [['lista', 'Lista'], ['mazo', 'Mazo'], ['resumen', 'Resumen'], ['combos', 'Combos'], ['mejoras', 'Mejoras'], ['mana', 'Maná'], ['manos', 'Manos'], ['edhrec', 'EDHREC']];
 const icon = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</svg>';
 
+// Barra inferior (móvil): las 4 vistas más usadas a un toque del pulgar; "Más" abre el menú completo
+export const TABS = ['lista', 'mazo', 'mejoras', 'resumen'];
+export function tabbarHtml() {
+  const label = k => NAV.find(x => x[0] === k)[1];
+  return '<nav class="tabbar" id="tabbar" aria-label="Secciones principales">' +
+    TABS.map(k => '<a href="#' + k + '" data-tab="' + k + '">' + icon(k) + '<span>' + label(k) + '</span></a>').join('') +
+    '<button type="button" id="moreBtn" aria-expanded="false" aria-controls="sideBody"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>Más</span></button>' +
+  '</nav>';
+}
+
 export function sidebarHtml(bracket) {
   return '<div class="side-top">' +
       '<a class="logo" href="#lista" aria-label="Forja, inicio">FORJA<em>.</em></a>' +
@@ -69,6 +79,7 @@ export function updateSidebar(state, anim) {
 }
 
 export function setNavCurrent(view) {
+  document.querySelectorAll('#tabbar a').forEach(a => { if (a.dataset.tab === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.querySelectorAll('#nav a').forEach(a => {
     if (a.dataset.nav === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -77,8 +88,12 @@ export function setNavCurrent(view) {
 // ---------- menú (móvil) ----------
 export function bindSidebar() {
   const btn = document.getElementById('menuBtn'), side = document.getElementById('side');
-  const set = open => { side.classList.toggle('open', open); btn.setAttribute('aria-expanded', open); };
+  const more = document.getElementById('moreBtn'), scrim = document.getElementById('scrim');
+  const set = open => { side.classList.toggle('open', open); btn.setAttribute('aria-expanded', open); if (more) more.setAttribute('aria-expanded', open); if (scrim) scrim.hidden = !open; };
   btn.addEventListener('click', () => set(!side.classList.contains('open')));
+  if (more) more.addEventListener('click', () => set(!side.classList.contains('open')));
+  if (scrim) scrim.addEventListener('click', () => set(false));   // tocar fuera cierra
+  const tb = document.getElementById('tabbar'); if (tb) tb.addEventListener('click', e => { if (e.target.closest('a')) set(false); });
   document.getElementById('nav').addEventListener('click', e => { if (e.target.closest('a')) set(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && side.classList.contains('open')) { set(false); btn.focus(); } });
   document.getElementById('refreshBtn').addEventListener('click', startRefresh);

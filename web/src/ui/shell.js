@@ -26,7 +26,7 @@ import { pinSet, pinsKeyOf } from '../pins.js';
 import { setOriginal, ensureOriginal, isModified, revertToOriginal } from '../original.js';
 import { startDeck, routeFor, needsCmdNote } from '../first-run.js';
 import { $, esc, money, addsCost, toast, ciPips, installImgFallback, installPreview } from './common.js';
-import { sidebarHtml, updateSidebar, setNavCurrent, bindSidebar, initDataStatus, NAV } from './sidebar.js';
+import { sidebarHtml, tabbarHtml, updateSidebar, setNavCurrent, bindSidebar, initDataStatus, NAV } from './sidebar.js';
 
 const C = E.col;
 const VIEWS = {};
@@ -45,6 +45,7 @@ export function renderView() {
   viewAbort = new AbortController();
   root.innerHTML = view ? view.render(state, E) : '<div class="empty">Vista en construcción</div>';
   root.dataset.view = v;
+  document.body.dataset.view = v;   // CSS: cifras completas solo en Resumen (móvil)
   mounted = v;
   if (view && view.bind) view.bind(root, state, E, { signal: viewAbort.signal });
 }
@@ -194,6 +195,7 @@ export function mountShell(root, { status = {} } = {}) {
         '<div class="view" id="view"></div>' +
       '</main>' +
     '</div>' +
+    '<div class="scrim" id="scrim" hidden></div>' + tabbarHtml() +
     '<div class="dock" id="dock" aria-live="polite"><span id="dockTxt"></span><span class="dacts">' +
       '<button class="btn small ghost" id="discard" type="button">Descartar</button>' +
       '<button class="btn small ghost" id="copy" type="button">Copiar lista</button>' +

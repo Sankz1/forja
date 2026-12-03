@@ -3,6 +3,7 @@
 import { setOriginal } from '../original.js';
 import { registerView, run, renderVerdict, renderDock, loadSample } from './shell.js';
 import { store } from '../state.js';
+import { quickCount } from '../first-run.js';
 import { esc, cardRow } from './common.js';
 
 const DOT_ES = { ok: 'cumple', warn: 'aviso', bad: 'infracción' };
@@ -68,6 +69,7 @@ function bind(root, state, E, { signal }) {
   let saveT;
   ta.addEventListener('input', () => {
     state.deckText = ta.value;
+    const cnt = $('#count'); if (cnt) cnt.textContent = quickCount(ta.value) + ' cartas';   // en vivo, antes de Analizar
     if (state.sample) { state.sample = false; const n = $('#samplenote'); if (n) n.remove(); }
     clearTimeout(saveT); saveT = setTimeout(() => { saveT = null; store.set('deck', state.deckText); setOriginal(state.deckText); }, 400);
   }, on);

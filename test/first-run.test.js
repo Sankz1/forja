@@ -21,3 +21,10 @@ test('lista vacía: sin aviso de comandante hasta que haya cartas', async () => 
   assert.equal(needsCmdNote(5, 0), true);
   assert.equal(needsCmdNote(5, 1), false);
 });
+
+test('contador en vivo: suma cantidades y salta cabeceras, vacías y comentarios', async () => {
+  const { quickCount } = await import('../web/src/first-run.js');
+  assert.equal(quickCount(''), 0);
+  assert.equal(quickCount('Commander\n1 Miirym, Sentinel Wyrm\n\nDeck\n1 Sol Ring\n36 Forest\n// tierras\n2x Island\nSideboard:\nLightning Bolt'), 41);
+  assert.equal(quickCount('Sol Ring\nArcane Signet'), 2);
+});
