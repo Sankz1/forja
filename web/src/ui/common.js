@@ -59,7 +59,8 @@ export const ciPips = letters => '<span class="ms">' + [...letters].map(l => pip
 // ---------- cartas ----------
 export const sfLink = name => 'https://scryfall.com/search?q=' + encodeURIComponent('!"' + name + '"');
 export function rolesOf(i) { const r = E.cards[i][C.ROLES]; return Object.keys(E.R).filter(k => r & E.R[k]).map(k => ROLE_ES[k]); }
-export const money = c => '$' + (c / 100).toFixed(c >= 10000 ? 0 : 2);
+// $2,368 (sin céntimos desde $100) · $31.00
+export const money = c => { const d = c >= 10000 ? 0 : 2; return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); };
 export function price(i) { const p = E.priceOf(i); return p < 0 ? 'sin precio' : money(p); }
 export const addsCost = () => [...state.adds].reduce((a, i) => a + Math.max(0, E.priceOf(i)), 0);
 

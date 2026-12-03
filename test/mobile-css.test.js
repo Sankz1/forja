@@ -35,3 +35,7 @@ test('móvil fase 2: barra inferior, cifras solo en Resumen, Analizar fijo y tem
 test('fuente Inter sin salto de diseño al cargar (display=optional)', () => {
   assert.match(read('web/index.html'), /family=Inter[^"]*display=optional/);
 });
+
+test('nombre del comandante largo sin espacios parte línea en la cabecera', () => {
+  assert.match(read('web/src/styles/app.css'), /\.mhead h1 \{[^}]*overflow-wrap: anywhere/);
+});

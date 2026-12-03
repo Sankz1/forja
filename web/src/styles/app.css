@@ -87,7 +87,7 @@ button:disabled { cursor: default; }
 .main { padding: 30px clamp(20px, 3vw, 44px) 120px; max-width: 1320px; width: 100%; }
 .mhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; margin-bottom: 22px; }
 .eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--accent2); }
-.mhead h1 { font-size: clamp(24px, 2.6vw, 32px); font-weight: 800; letter-spacing: -.02em; }
+.mhead h1 { font-size: clamp(24px, 2.6vw, 32px); font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }   /* nombres sin espacios (Asmoranomardicadaistinaculdacar) */
 .msub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; color: var(--mute); font-size: 14px; }
 .msub .sep { color: var(--faint); }
 .mstat { display: flex; flex-wrap: wrap; gap: 8px; }

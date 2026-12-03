@@ -57,3 +57,11 @@ test('rol counter en español', async () => {
   const { ROLE_ES } = await import('../web/src/ui/common.js');
   assert.equal(ROLE_ES.counter, 'contrahechizo');
 });
+
+test('money: separador de miles y céntimos solo bajo $100', async () => {
+  const { money } = await import('../web/src/ui/common.js');
+  assert.equal(money(236800), '$2,368');
+  assert.equal(money(123456789), '$1,234,568');
+  assert.equal(money(3100), '$31.00');
+  assert.equal(money(0), '$0.00');
+});
