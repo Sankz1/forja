@@ -31,3 +31,7 @@ test('móvil fase 2: barra inferior, cifras solo en Resumen, Analizar fijo y tem
   assert.match(css, /\.gameplan \.filt \{[^}]*overflow-x: auto/);
   assert.match(css, /\.scrim/);
 });
+
+test('fuente Inter sin salto de diseño al cargar (display=optional)', () => {
+  assert.match(read('web/index.html'), /family=Inter[^"]*display=optional/);
+});

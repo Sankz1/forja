@@ -7,6 +7,7 @@ import E from '../engine.js';
 import { state } from '../state.js';
 import { esc, money, price, rolesOf, sfLink, cardImg, oracleHtml, comboCard, ensureTexts, addsCost, toast } from './common.js';
 import { toggleCard, renderView, currentView } from './shell.js';
+import { bindSheetDrag } from './sheet-drag.js';
 
 const C = E.col;
 const RARITY = { c: 'común', u: 'infrecuente', r: 'rara', m: 'mítica', s: 'especial', b: 'bonus' };
@@ -89,8 +90,9 @@ function install() {
   box.className = 'mbackdrop';
   box.hidden = true;
   box.innerHTML = '<div class="mpanel" role="dialog" aria-modal="true" aria-labelledby="mTitle">' +
-    '<button class="mclose" type="button" aria-label="Cerrar">×</button><div class="mbody"></div></div>';
+    '<div class="mgrab" aria-hidden="true"></div><button class="mclose" type="button" aria-label="Cerrar">×</button><div class="mbody"></div></div>';
   document.body.appendChild(box);
+  bindSheetDrag(box.querySelector('.mpanel'), box, closeCard);   // móvil: deslizar el asa hacia abajo cierra
   box.addEventListener('click', e => {
     if (!e.target.closest('.mpanel')) { closeCard(); return; }
     const t = e.target.closest('button'); if (!t) return;
