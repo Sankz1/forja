@@ -45,8 +45,21 @@
     E: { label: 'Exhibition', es: 'Exhibición', level: 1 },
     B: { label: 'Banned', es: 'Prohibido', level: 5 }
   };
+  // Commander Brackets (beta), actualización oficial del 14-12-2026. gc/fast: máximo de Game Changers y de
+  // los de la categoría "Permanent Fast Mana"; twoCard: combos de 2 cartas; extraMax: cartas de turno extra
+  // (más de una = intención de encadenar); mld: destrucción masiva de tierras.
+  const BRACKETS = {
+    1: { name: 'Exhibition', gc: 0, fast: 0, twoCard: false, extraMax: 1, mld: false },
+    2: { name: 'Battlecruiser', gc: 0, fast: 0, twoCard: false, extraMax: 1, mld: false },
+    3: { name: 'Clash', gc: 3, fast: 0, twoCard: false, extraMax: 1, mld: false },
+    4: { name: 'High-Power', gc: 6, fast: 3, twoCard: true, extraMax: Infinity, mld: false },
+    5: { name: 'Unlimited', gc: Infinity, fast: Infinity, twoCard: true, extraMax: Infinity, mld: true }
+  };
+  const ruleOf = b => BRACKETS[b] || BRACKETS[3];
+  // Categoría oficial "Permanent Fast Mana" de la lista de Game Changers (Scryfall no da las categorías)
+  const FAST_MANA = ['Ancient Tomb', 'Chrome Mox', "Gaea's Cradle", 'Gemstone Caverns', 'Grim Monolith', "Lion's Eye Diamond", 'Mana Vault', "Mishra's Workshop", 'Mox Amber', 'Mox Diamond', 'Mox Opal', "Serra's Sanctum"];
 
-  let cards = [], combos = [], features = [], byName = new Map(), byLoose = new Map(), comboByCard = new Map(), meta = {};
+  let cards = [], combos = [], features = [], byName = new Map(), byLoose = new Map(), comboByCard = new Map(), meta = {}, fastSet = new Set();
 
   const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -66,6 +79,7 @@
     combos.forEach((co, j) => co[1].forEach(ci => {
       let a = comboByCard.get(ci); if (!a) comboByCard.set(ci, a = []); a.push(j);
     }));
+    fastSet = new Set(FAST_MANA.map(n => byName.get(norm(n))).filter(i => i !== undefined));
     return { cards: cards.length, combos: combos.length, meta };
   }
 
@@ -212,6 +226,11 @@
   const isLand = i => (cards[i][TB] & T.land) !== 0;
   const isGC = i => (cards[i][FLAGS] & 1) !== 0;
   const isBanned = i => (cards[i][FLAGS] & 2) !== 0;
+  const isFastGC = i => isGC(i) && fastSet.has(i);
+  // Game Changer que sobra: por encima del total o del cupo de maná rápido
+  const gcOverflow = (rep, i) => isGC(i) && (rep.gcs.length > rep.gcMax || (isFastGC(i) && rep.fast.length > rep.fastMax));
+  // ¿Cabe un Game Changer más (contando gcAdded / fastAdded ya elegidos)?
+  const gcRoom = (rep, i, gcAdded = 0, fastAdded = 0) => !isGC(i) || (rep.gcs.length + gcAdded < rep.gcMax && (!fastSet.has(i) || rep.fast.length + fastAdded < rep.fastMax));
   const ciLetters = m => COLORS.filter((c, k) => m & (1 << k)).join('') || 'C';
 
   function comboInfo(j) {
@@ -226,17 +245,18 @@
     return { j, id: co[0], cards: co[1], tag: co[2], pop: co[3], manaNeeded: co[4], feats, txt, infinite, win, turns, lock, req: co[6], cmdr: co[7], mvSum, size: co[1].length };
   }
 
-  // Clasificación de un combo para Bracket 3 (heurística sobre la regla oficial:
-  // "sin combos infinitos de dos cartas en el juego temprano")
-  function comboB3(ci) {
+  // Clasificación de un combo para el bracket elegido (se guarda en .b3 por compatibilidad).
+  // Regla oficial desde el 14-12-2026: B1-B3 "No two-card combos" (sin la antigua excepción de
+  // "antes del turno 6"); en B4 y B5 los combos están permitidos.
+  function comboB3(ci, B = 3) {
     const two = ci.size + ci.req <= 2;
     if (ci.tag === 'B') return { st: 'bad', why: 'usa una carta prohibida' };
+    if (ruleOf(B).twoCard) return { st: 'ok', why: `combos permitidos en B${B}` };
     if (ci.turns && (ci.infinite || ci.lock)) return { st: 'bad', why: 'turnos extra encadenados / bloqueo' };
-    if (ci.tag === 'R') return { st: 'bad', why: 'Spellbook lo etiqueta Ruthless (Bracket 4+)' };
-    if (two && (ci.infinite || ci.win) && ci.mvSum <= 5) return { st: 'bad', why: `2 cartas, VM total ${ci.mvSum}: puede ganar antes del turno 6` };
-    if (two && (ci.infinite || ci.win) && ci.mvSum <= 7) return { st: 'warn', why: `2 cartas, VM total ${ci.mvSum}: avisa a la mesa` };
+    if (ci.tag === 'R') return { st: 'bad', why: 'Spellbook lo etiqueta Ruthless (High-Power o más)' };
+    if (two && (ci.infinite || ci.win)) return { st: 'bad', why: `combo de 2 cartas: no se permite en B${B}` };
     if (ci.tag === 'S') return { st: 'warn', why: 'Spellbook lo etiqueta Spicy' };
-    return { st: 'ok', why: two ? `2 cartas pero tardío (VM ${ci.mvSum})` : 'combo de 3+ piezas o de valor' };
+    return { st: 'ok', why: two ? '2 cartas, pero no gana ni es infinito' : 'combo de 3+ piezas o de valor' };
   }
 
   function analyze(parsed, opts) {
@@ -314,39 +334,46 @@
       if (missing.length === 0) {
         const info = comboInfo(j);
         if (info.cmdr.length && !info.cmdr.every(k => cmds.includes(co[1][k]))) info.needsCmd = true;
-        info.b3 = comboB3(info); included.push(info);
+        info.b3 = comboB3(info, opts.bracket); included.push(info);
       } else if (missing.length === 1 && co[1].length >= 2) {
         const m = missing[0];
         if (!subset(cards[m][CI], ci) || isBanned(m)) return;
         const info = comboInfo(j);
         if (info.cmdr.length && !info.cmdr.every(k => cmds.includes(co[1][k]))) return;
-        info.missing = m; info.b3 = comboB3(info); almost.push(info);
+        info.missing = m; info.b3 = comboB3(info, opts.bracket); almost.push(info);
       }
     }));
     const byScore = (a, b) => (b.win - a.win) || (b.infinite - a.infinite) || (b.pop - a.pop);
     included.sort(byScore); almost.sort((a, b) => b.pop - a.pop);
 
-    const extraChain = extra.length >= 2 || (extra.length >= 1 && main.some(i => has(i, R.recursion) && cards[i][TB] & (T.instant | T.sorcery)));
+    const extraN = extra.reduce((a, i) => a + qty.get(i), 0);
+    // Una sola carta de turno extra vale en B1-B3; con recursión de conjuros/instantáneos puede repetirse
+    const extraChain = extraN >= 2 || (extraN >= 1 && main.some(i => has(i, R.recursion) && cards[i][TB] & (T.instant | T.sorcery)));
     const twoEarly = included.filter(c => c.b3.st === 'bad');
     const checks = [];
-    const B = opts.bracket;
-    const gcMax = B <= 2 ? 0 : B === 3 ? 3 : Infinity;
+    const B = opts.bracket, rule = ruleOf(B);
+    const gcMax = rule.gc, fastMax = rule.fast;
+    const fast = gcs.filter(isFastGC);
+    const lim = n => (n === Infinity ? 'sin límite' : n);
     checks.push({ k: 'size', label: 'Tamaño del mazo', st: total === 100 ? 'ok' : 'bad', val: `${total} / 100`, cards: [] });
     checks.push({ k: 'ci', label: 'Identidad de color', st: !cmds.length ? 'warn' : offColor.length ? 'bad' : 'ok', val: cmds.length ? (offColor.length ? `${offColor.length} fuera de ${ciLetters(ci)}` : ciLetters(ci)) : 'elige comandante', cards: offColor });
     checks.push({ k: 'banned', label: 'Cartas prohibidas', st: banned.length ? 'bad' : 'ok', val: banned.length ? `${banned.length}` : 'ninguna', cards: banned });
     checks.push({ k: 'dupes', label: 'Singleton', st: dupes.length ? 'bad' : 'ok', val: dupes.length ? `${dupes.length} repetidas` : 'correcto', cards: dupes });
     checks.push({ k: 'gc', label: 'Game Changers', st: gcs.length > gcMax ? 'bad' : 'ok', val: gcMax === Infinity ? `${gcs.length} (sin límite)` : `${gcs.length} / ${gcMax}`, cards: gcs });
-    checks.push({ k: 'mld', label: 'Destrucción masiva de tierras', st: mld.length && B <= 3 ? 'bad' : 'ok', val: mld.length ? `${mld.length}` : 'ninguna', cards: mld });
-    checks.push({ k: 'extra', label: 'Turnos extra', st: B <= 3 && (extraChain || included.some(c => c.turns)) ? (B === 1 ? 'bad' : 'warn') : (B === 1 && extra.length ? 'bad' : 'ok'), val: extra.length ? `${extra.length}${extraChain ? ', encadenables' : ''}` : 'ninguno', cards: extra });
-    checks.push({ k: 'combo', label: 'Combos de 2 cartas tempranos', st: B >= 4 ? 'ok' : twoEarly.length ? 'bad' : included.some(c => c.b3.st === 'warn') ? 'warn' : 'ok', val: twoEarly.length ? `${twoEarly.length}` : 'ninguno', cards: [...new Set(twoEarly.flatMap(c => c.cards))] });
+    if (gcMax > 0 && fastMax !== Infinity) checks.push({ k: 'fast', label: 'Game Changers de maná rápido', st: fast.length > fastMax ? 'bad' : 'ok', val: `${fast.length} / ${lim(fastMax)}`, cards: fast });
+    checks.push({ k: 'mld', label: 'Destrucción masiva de tierras', st: mld.length && !rule.mld ? 'bad' : 'ok', val: mld.length ? `${mld.length}` : 'ninguna', cards: mld });
+    checks.push({ k: 'extra', label: 'Turnos extra', st: extraN > rule.extraMax || (rule.extraMax !== Infinity && included.some(c => c.turns)) ? 'bad' : rule.extraMax !== Infinity && extraChain ? 'warn' : 'ok', val: extraN ? `${extraN}${rule.extraMax !== Infinity ? ' / ' + rule.extraMax : ''}${extraChain && rule.extraMax !== Infinity ? ', encadenables' : ''}` : 'ninguno', cards: extra });
+    checks.push({ k: 'combo', label: 'Combos de 2 cartas', st: twoEarly.length ? 'bad' : included.some(c => c.b3.st === 'warn') ? 'warn' : 'ok', val: rule.twoCard ? 'permitidos' : twoEarly.length ? `${twoEarly.length}` : 'ninguno', cards: [...new Set(twoEarly.flatMap(c => c.cards))] });
     const fails = checks.filter(c => c.st === 'bad').length, warns = checks.filter(c => c.st === 'warn').length;
 
-    // Estimación de bracket "real"
+    // Estimación de bracket "real": el más bajo cuyas reglas cumple el mazo
+    const twoCardWin = included.some(c => comboB3(c, 3).st === 'bad');
     let est = 2;
     if (gcs.length || included.some(c => c.infinite || c.win) || avgMV < 2.6) est = 3;
-    if (gcs.length > 3 || mld.length || twoEarly.length) est = 4;
+    if (gcs.length > 3 || fast.length || twoCardWin || extraN > 1) est = 4;
+    if (gcs.length > 6 || fast.length > 3 || mld.length) est = 5;
 
-    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, gcMax, plan: opts.plan || null, tribe, mech, pins, pinsKey: opts.pinsKey || '', syn, synCtx, synergy: opts.synergy || null };
+    return { cmds, ci, ciL: ciLetters(ci), total, deckIdx, qty, inDeck, main, roles, avgMV, curve, mana, landRec, gcs, fast, banned, mld, extra, included, almost, checks, fails, warns, est, bracket: B, bracketName: rule.name, gcMax, fastMax, plan: opts.plan || null, tribe, mech, pins, pinsKey: opts.pinsKey || '', syn, synCtx, synergy: opts.synergy || null };
   }
 
   // Puntuación de corte: alta = mejor candidato a salir
@@ -359,8 +386,8 @@
     s -= nr * 12;
     if (rep.included.some(co => co.cards.includes(i))) s -= 40;
     if (rep.almost.some(co => co.cards.includes(i))) s -= 10;
-    if (isGC(i) && rep.gcs.length > rep.gcMax) s += 30;
-    if (has(i, R.mld) && rep.bracket <= 3) s += 60;
+    if (gcOverflow(rep, i)) s += 30;
+    if (has(i, R.mld) && !ruleOf(rep.bracket).mld) s += 60;
     const sy = rep.syn && rep.syn.get(i);
     if (sy) s -= sy.s * 60;
     const th = themeOf(rep.plan);
@@ -378,14 +405,14 @@
   }
   function cutCandidates(rep, n) {
     const th = themeOf(rep.plan);
-    const hard = i => (has(i, R.mld) && rep.bracket <= 3) || (isGC(i) && rep.gcs.length > rep.gcMax);
+    const hard = i => (has(i, R.mld) && !ruleOf(rep.bracket).mld) || gcOverflow(rep, i);
     const synS = i => (rep.syn && rep.syn.get(i) ? rep.syn.get(i).s : 0);
     return rep.main.filter(i => !isLand(i) && !(cards[i][TB] & T.basic) && !protectedByGoal(rep, i) && ((synS(i) < 0.6 && !(rep.pins && rep.pins.has(i))) || hard(i)))
       .map(i => {
         const c = cards[i], why = [];
         if (rep.pins && rep.pins.has(i)) why.push('protegida, pero incumple el Bracket');
-        if (has(i, R.mld) && rep.bracket <= 3) why.push('MLD: prohibido en B3');
-        if (isGC(i) && rep.gcs.length > rep.gcMax) why.push('Game Changer de sobra');
+        if (has(i, R.mld) && !ruleOf(rep.bracket).mld) why.push('MLD: prohibido en B' + rep.bracket);
+        if (gcOverflow(rep, i)) why.push(rep.gcs.length > rep.gcMax ? 'Game Changer de sobra' : 'maná rápido de sobra');
         if (c[MV] >= 6) why.push(`VM ${c[MV]}`);
         if (!(c[ROLES] & (255 | R.reducer)) && !synS(i)) why.push('sin rol de soporte');
         if (synS(i)) { const w = rep.syn.get(i).why; why.push(/^jugada con /.test(w) ? 'poco ' + w : /^en \d+% /.test(w) ? 'solo ' + w : 'poca sinergia (' + w + ')'); }
@@ -401,7 +428,6 @@
   function suggest(rep, roleKey, n, opts) {
     opts = opts || {};
     const budget = opts.budget || 0;
-    const gcLeft = rep.gcMax - rep.gcs.length;
     const out = [];
     const bit = roleKey === 'protection' ? (R.protection | R.counter) : R[roleKey];
     for (let i = 0; i < cards.length; i++) {
@@ -414,8 +440,9 @@
         const redOk = roleKey === 'ramp' && (c[ROLES] & R.reducer) && rep.tribe && refOf(i).some(t => rep.tribe.types.includes(t));
         if (!(c[ROLES] & bit) && !redOk) continue;
       }
-      if ((c[ROLES] & (R.mld | R.extra)) && rep.bracket <= 3) continue;
-      if ((c[FLAGS] & 1) && gcLeft <= 0) continue;
+      if ((c[ROLES] & R.mld) && !ruleOf(rep.bracket).mld) continue;
+      if ((c[ROLES] & R.extra) && rep.bracket <= 3) continue;
+      if (!gcRoom(rep, i)) continue;
       if (!affordable(i, budget, opts.left)) continue;
       if (c[RANK] >= 999999) continue;
       if (roleKey === 'draw' && (c[ROLES] & (R.ramp | R.counter))) continue;
@@ -447,13 +474,13 @@
   function themeSuggest(rep, n, opts) {
     const th = themeOf(rep.plan); if (!th) return [];
     opts = opts || {};
-    const gcLeft = rep.gcMax - rep.gcs.length;
     const out = [];
     th.score.forEach((score, i) => {
       const c = cards[i];
       if (rep.inDeck.has(i) || (c[FLAGS] & 2) || !subset(c[CI], rep.ci) || score <= 0) return;
-      if ((c[ROLES] & (R.mld | R.extra)) && rep.bracket <= 3) return;
-      if ((c[FLAGS] & 1) && gcLeft <= 0) return;
+      if ((c[ROLES] & R.mld) && !ruleOf(rep.bracket).mld) return;
+      if ((c[ROLES] & R.extra) && rep.bracket <= 3) return;
+      if (!gcRoom(rep, i)) return;
       if (opts.exclude && opts.exclude.has(i)) return;
       if (!affordable(i, opts.budget, opts.left)) return;
       out.push({ i, score, incl: (th.score.incl && th.score.incl.get(i)) || 0 });
@@ -464,11 +491,20 @@
 
   function gcAdvice(rep, opts) {
     const left = rep.gcMax - rep.gcs.length;
+    const fastOver = Math.max(0, rep.fast.length - rep.fastMax);
+    if (left < 0 || fastOver > 0) {
+      // primero el maná rápido que sobra; luego el resto, de menos a más imprescindible
+      const pinned = i => (rep.pins && rep.pins.has(i) ? 1 : 0);   // las protegidas, las últimas
+      const order = list => list.filter(i => !rep.cmds.includes(i)).sort((a, b) => pinned(a) - pinned(b) || cutScore(rep, b) - cutScore(rep, a));
+      const fastCut = order(rep.fast).slice(0, fastOver);
+      const ranked = [...fastCut, ...order(rep.gcs.filter(i => !fastCut.includes(i)))];
+      return { mode: 'cut', over: Math.max(-left, fastOver), list: ranked };
+    }
     if (left > 0 && rep.gcMax !== Infinity) {
       const pool = [];
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
-        if (!(c[FLAGS] & 1) || (c[FLAGS] & 2) || rep.inDeck.has(i) || !subset(c[CI], rep.ci)) continue;
+        if (!(c[FLAGS] & 1) || (c[FLAGS] & 2) || rep.inDeck.has(i) || !subset(c[CI], rep.ci) || !gcRoom(rep, i)) continue;
         if (opts && !affordable(i, opts.budget, opts.left)) continue;
         pool.push(i);
       }
@@ -477,11 +513,6 @@
       const score = i => cards[i][RANK] - (low.some(k => has(i, R[k] || 0)) ? 4000 : 0);
       pool.sort((a, b) => score(a) - score(b));
       return { mode: 'add', left, list: pool.slice(0, 6) };
-    }
-    if (left < 0) {
-      const pinned = i => (rep.pins && rep.pins.has(i) ? 1 : 0);   // las protegidas, las últimas
-      const ranked = rep.gcs.filter(i => !rep.cmds.includes(i)).sort((a, b) => pinned(a) - pinned(b) || cutScore(rep, b) - cutScore(rep, a));
-      return { mode: 'cut', over: -left, list: ranked };
     }
     return { mode: 'full', left: 0, list: [] };
   }
@@ -524,12 +555,12 @@
     const repl = (i) => replacementFor(rep, i, { budget: o.perCard, left, exclude: exclude() });
     // 1) reglas rotas
     const forced = [];
-    rep.mld.forEach(i => forced.push([i, 'MLD no se permite en B' + rep.bracket, 'rule']));
+    if (!ruleOf(rep.bracket).mld) rep.mld.forEach(i => forced.push([i, 'MLD no se permite en B' + rep.bracket, 'rule']));
     rep.banned.forEach(i => { if (!rep.cmds.includes(i)) forced.push([i, 'prohibida en Commander', 'rule']); });
     rep.checks.find(c => c.k === 'ci').cards.forEach(i => forced.push([i, 'fuera de la identidad de color', 'rule']));
-    if (rep.gcs.length > rep.gcMax) {
+    if (rep.gcs.length > rep.gcMax || rep.fast.length > rep.fastMax) {
       const g = gcAdvice(rep, { budget: o.perCard });
-      g.list.slice(0, g.over).forEach(i => forced.push([i, 'Game Changer por encima del límite', 'rule']));
+      g.list.slice(0, g.over).forEach(i => forced.push([i, isFastGC(i) && rep.fast.length > rep.fastMax ? 'maná rápido por encima del límite de B' + rep.bracket : 'Game Changer por encima del límite', 'rule']));
     }
     rep.included.filter(c => c.b3.st === 'bad').forEach(c => {
       const piece = c.cards.filter(i => !rep.cmds.includes(i)).sort((a, b) => ((rep.pins && rep.pins.has(a) ? 1 : 0) - (rep.pins && rep.pins.has(b) ? 1 : 0)) || rolesHit(a).length - rolesHit(b).length || cards[b][RANK] - cards[a][RANK])[0];
@@ -541,7 +572,7 @@
       const gcNow = rep.gcs.filter(g => !cut.has(g)).length;
       for (const i of cutPool) {
         if (cut.has(i)) continue;
-        if (isGC(i) && gcNow <= rep.gcMax) continue;      // no regales un Game Changer válido
+        if (isGC(i) && gcNow <= rep.gcMax && !(isFastGC(i) && rep.fast.length > rep.fastMax)) continue;      // no regales un Game Changer válido
         if (cards[i][RANK] < 400) continue;               // staple muy jugado: no se toca
         if (rep.included.some(co => co.cards.includes(i) && co.b3.st !== 'bad')) continue;
         const hurts = rolesHit(i).some(k => roleCount[k] <= rep.roles[k].min);
@@ -590,7 +621,7 @@
       let n = 0;
       while (n < 4 && steps.length < o.maxSwaps) {
         const gcNow = rep.gcs.filter(g => !cut.has(g)).length + [...add].filter(isGC).length;
-        const s = themeSuggest(rep, 20, { budget: o.perCard, left, exclude: exclude() }).filter(x => !isGC(x.i) || gcNow < rep.gcMax)[0];
+        const s = themeSuggest(rep, 20, { budget: o.perCard, left, exclude: exclude() }).filter(x => gcRoom(rep, x.i, gcNow - rep.gcs.length, [...add].filter(isFastGC).length - rep.fast.filter(g => cut.has(g)).length))[0];
         if (!s) break;
         const c = nextCut(); if (c < 0) break;
         take(c, s.i, 'tema ' + rep.plan.name + ': en el ' + Math.round(s.incl * 100) + ' % de esos mazos', 'theme');
@@ -646,7 +677,7 @@
     });
     return [...g.values()].map(x => {
       x.gc = isGC(x.m); x.best = x.combos.slice().sort((a, b) => (b.win - a.win) || (b.infinite - a.infinite) || (b.pop - a.pop))[0];
-      if (x.gc && rep.gcs.length >= rep.gcMax && x.st === 'ok') x.st = 'warn';
+      if (x.gc && !gcRoom(rep, x.m) && x.st === 'ok') x.st = 'warn';
       return x;
     }).sort((a, b) => (b.pop * (b.win || b.infinite ? 2 : 1)) - (a.pop * (a.win || a.infinite ? 2 : 1)));
   }
@@ -666,7 +697,8 @@
     else cons.push('Sin combos ganadores detectados: depende de daño de combate o valor acumulado para cerrar.');
     if (rep.almost.length) pros.push(`${rep.almost.length} combos a una carta de distancia: buen margen para mejorar.`);
     if (rep.gcMax !== Infinity && rep.gcs.length < rep.gcMax) cons.push(`Usas ${rep.gcs.length} de ${rep.gcMax} Game Changers: tienes cupo de potencia sin usar.`);
-    if (rep.gcs.length > rep.gcMax) cons.push(`Te pasas de Game Changers (${rep.gcs.length}/${rep.gcMax}): el mazo es Bracket 4 tal como está.`);
+    if (rep.gcs.length > rep.gcMax) cons.push(`Te pasas de Game Changers (${rep.gcs.length}/${rep.gcMax}): el mazo es Bracket ${rep.est} tal como está.`);
+    if (rep.fast.length > rep.fastMax) cons.push(`Llevas ${rep.fast.length} Game Changer${rep.fast.length > 1 ? 's' : ''} de maná rápido y B${rep.bracket} admite ${rep.fastMax}.`);
     const lowC = rep.mana.filter(m => m.st === 'low');
     if (lowC.length) cons.push(`Fuentes cortas de ${lowC.map(m => m.c).join(', ')} para tu demanda de símbolos.`);
     else if (rep.mana.length > 1) pros.push('Base de maná equilibrada con tu demanda de colores.');
@@ -707,6 +739,6 @@
   }
 
   const api = { init, parse, analyze, suggestName, groupAlmost, autoPlan, edhrecSlug, edhrecCompare, priceOf, setPriceSource: s => { priceSrc = s; }, affordable, cutCandidates, suggest, gcAdvice, replacementFor, prosCons, simulate, exportList, find, comboInfo,
-    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK, MECH }, M, MECH_ES, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest, synergyOf: (rep, i) => synOf(rep.synCtx, i) };
+    get cards() { return cards; }, get meta() { return meta; }, T, R, TAGS, BRACKETS, isFastGC, ROLE_INFO, COLORS, col: { N, MV, TB, CI, PIPS, RANK, FLAGS, ROLES, PRICE, PROD, COST, CK, MECH }, M, MECH_ES, isLand, isGC, ciLetters, deckArray, shuffle, GOALS, themeScore, themeSuggest, synergyOf: (rep, i) => synOf(rep.synCtx, i) };
 export default api;
 export const DeckEngine = api;

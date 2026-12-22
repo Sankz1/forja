@@ -102,7 +102,7 @@ function render(state, E) {
   // 1. Game Changers
   const g = E.gcAdvice(r, opts);
   if (g.mode === 'cut') {
-    html += sec('Recorta ' + g.over + ' Game Changer' + (g.over > 1 ? 's' : ''), 'Tienes ' + r.gcs.length + ' y el límite de B3 es 3. Ordenados de menos a más imprescindible para este mazo, con un reemplazo que cubre la misma función.',
+    html += sec('Recorta ' + g.over + ' Game Changer' + (g.over > 1 ? 's' : '') + (r.gcs.length > r.gcMax ? '' : ' de maná rápido'), (r.gcs.length > r.gcMax ? 'Tienes ' + r.gcs.length + ' y el límite de B' + r.bracket + ' es ' + r.gcMax + '.' : 'Tienes ' + r.fast.length + ' de maná rápido y B' + r.bracket + ' admite ' + r.fastMax + '.') + ' Ordenados de menos a más imprescindible para este mazo, con un reemplazo que cubre la misma función.',
       '<div class="cards">' + g.list.map((i, k) => { const rp = E.replacementFor(r, i, opts); return row(i, { tag: k < g.over ? '<span class="pill bad">cortar</span>' : '' }) + (rp >= 0 && k < g.over ? row(rp, { why: 'reemplazo de ' + E.cards[i][C.N] }) : ''); }).join('') + '</div>', 'alert');
   } else if (g.mode === 'add') {
     html += sec('Te quedan ' + g.left + ' cupo' + (g.left > 1 ? 's' : '') + ' de Game Changer', 'Los más jugados en tu identidad, primero los que tapan huecos de tu lista.', '<div class="cards">' + g.list.map(i => row(i)).join('') + '</div>');

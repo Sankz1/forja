@@ -31,7 +31,7 @@ export function sidebarHtml(bracket) {
       '<div class="cmdart" id="cmdArt"></div>' +
       '<div class="verdict" id="verdict" aria-live="polite"></div>' +
       '<div class="seg" id="seg" role="group" aria-label="Bracket objetivo" title="Bracket objetivo">' +
-        [2, 3, 4].map(b => '<button type="button" data-b="' + b + '" aria-pressed="' + (b === bracket) + '">B' + b + '</button>').join('') +
+        [2, 3, 4].map(b => '<button type="button" data-b="' + b + '" title="B' + b + ' · ' + E.BRACKETS[b].name + '" aria-pressed="' + (b === bracket) + '">B' + b + '</button>').join('') +
       '</div>' +
       '<nav class="nav" id="nav" aria-label="Secciones">' +
         NAV.map(([k, l]) => '<a href="#' + k + '" data-nav="' + k + '">' + icon(k) + '<span>' + l + '</span></a>').join('') +
@@ -60,8 +60,9 @@ export function updateSidebar(state, anim) {
   v.className = 'verdict ' + st;
   if (anim) { void v.offsetWidth; v.classList.add('fresh'); }   // reinicia la animación del sello
   v.innerHTML =
-    '<div class="vword"><b>' + word + '</b><span>B' + r.bracket + '</span></div>' +
-    '<div class="vgc"><span>Game Changers</span><b class="' + (r.gcs.length > r.gcMax ? 'over' : '') + '">' + r.gcs.length + '/' + gcMax + '</b></div>';
+    '<div class="vword"><b>' + word + '</b><span title="' + r.bracketName + '">B' + r.bracket + '</span></div>' +
+    '<div class="vgc"><span>Game Changers</span><b class="' + (r.gcs.length > r.gcMax ? 'over' : '') + '">' + r.gcs.length + '/' + gcMax + '</b></div>' +
+    (r.gcMax > 0 && r.fastMax !== Infinity && r.fast.length ? '<div class="vgc"><span>Maná rápido</span><b class="' + (r.fast.length > r.fastMax ? 'over' : '') + '">' + r.fast.length + '/' + r.fastMax + '</b></div>' : '');
   const chip = document.getElementById('vchip');
   chip.className = 'vchip ' + st;
   chip.textContent = word + ' · B' + r.bracket;

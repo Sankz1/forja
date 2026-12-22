@@ -1,10 +1,10 @@
 // Vista "Combos" (#combos): combos de Commander Spellbook presentes en la lista, con filtro
-// (todos, infinitos/ganadores, rompen B3, aptos). Portada de viewCombos en ART/app.js;
+// (todos, infinitos/ganadores, rompen el bracket, aptos). Portada de viewCombos en ART/app.js;
 // cada combo muestra sus piezas en imagen real (clic = detalle).
 import { registerView, renderView } from '../ui/shell.js';
 import { esc, comboCard, prefetchImgs } from '../ui/common.js';
 
-const FILTERS = [['all', 'Todos'], ['win', 'Infinitos / ganadores'], ['bad', 'Rompen B3'], ['ok', 'Aptos']];
+const FILTERS = [['all', 'Todos'], ['win', 'Infinitos / ganadores'], ['bad', 'Rompen el bracket'], ['ok', 'Aptos']];
 const inFilter = (c, f) => f === 'all' || (f === 'win' ? (c.win || c.infinite) : c.b3.st === f);
 
 function render(state, E) {
